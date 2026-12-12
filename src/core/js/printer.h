@@ -297,6 +297,13 @@ void printer_mark_spawned(Printer*);
 /* Report an error at offset in the source, which fails the compile. */
 void printer_error_at(Printer*, size_t offset, const char* message);
 
+/* Warn about a state or a machine, at its name in the source. The format
+ * is printf's; a final newline is dropped. */
+void printer_warn_state(Printer*, const JSState* state, const char* format, ...)
+  STR_BUILDER_PRINTF(3, 4);
+void printer_warn_machine(Printer*, const JSMachine* machine, const char* format, ...)
+  STR_BUILDER_PRINTF(3, 4);
+
 /* Warn that something can't be printed, with text as lucyc prints it. */
 void printer_warn(Printer*, LucyStream stream, const char* text);
 void printer_warnf(Printer*, LucyStream stream, const char* format, ...)

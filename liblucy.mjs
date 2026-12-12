@@ -95,14 +95,17 @@ export function createCompiler(instance, {
    * Compile Lucy source to a module of plain JavaScript state machines.
    * @param source {String} the input Lucy source.
    * @param filename {String} the name of the Lucy file.
-   * @param options {{ format?: 'js' | 'ts', target?: 'dom' | 'ssr', hydrate?: boolean }}
+   * @param options {{ format?: 'js' | 'ts', target?: 'dom' | 'ssr', hydrate?: boolean, print?: boolean }}
    *   the target is where views run: 'dom', the browser, where a view is
    *   machine.dom, or 'ssr', a server, where it is machine.render().
    *   hydrate compiles both for hydration: the server's HTML marks what
    *   changes, and the browser's machines take that HTML over.
-   * @returns {{ js: string, dts: string } | { ts: string }} The compiled
-   *   JavaScript module and its TypeScript declarations, or with the 'ts'
-   *   format the two as one TypeScript module.
+   *   print: false stops compile printing the errors and warnings, for a
+   *   caller that reports them itself.
+   * @returns {{ js: string, dts: string, warnings: object[] } | { ts: string, warnings: object[] }}
+   *   The compiled JavaScript module and its TypeScript declarations, or
+   *   with the 'ts' format the two as one TypeScript module; and the
+   *   compile's warnings.
    * @throws {Error} 'Compiler error' if the source doesn't compile, with the
    *   errors and warnings in its diagnostics property.
    */
@@ -122,6 +125,7 @@ export function createCompiler(instance, {
       throw new Error(`Unknown target '${target}'. Use 'dom' or 'ssr'.`);
     }
     const hydrate = options.hydrate ?? false;
+    const print = options.print ?? true;
 
     const srcPtr = writeString(source);
     let fnPtr;
@@ -144,8 +148,11 @@ export function createCompiler(instance, {
       wasm.lucy_compile(result, srcPtr, fnPtr);
 
       // The compiler doesn't print; this prints what lucyc would.
-      printDiagnostics(result);
+      if(print) {
+        printDiagnostics(result);
+      }
 
+      diagnostics = readDiagnostics(result);
       if(wasm.lucy_result_success(result)) {
         out = format === 'ts' ? {
           ts: readString(wasm.lucy_result_ts(result))
@@ -153,8 +160,7 @@ export function createCompiler(instance, {
           js: readString(wasm.lucy_result_js(result)),
           dts: readString(wasm.lucy_result_dts(result))
         };
-      } else {
-        diagnostics = readDiagnostics(result);
+        out.warnings = diagnostics.filter(d => d.severity === 'warning');
       }
     } finally {
       // Free everything, even if the module trapped. Destroying NULL does

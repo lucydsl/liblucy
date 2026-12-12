@@ -20,6 +20,12 @@ declare namespace LibLucy {
      */
     hydrate?: boolean;
     /**
+     * Whether compile prints the errors and warnings to the console, as
+     * lucyc does. True by default; false for a caller that reports them
+     * itself, from the result's warnings or the error's diagnostics.
+     */
+    print?: boolean;
+    /**
      * @deprecated The declarations are always produced. This does nothing.
      */
     dts?: boolean;
@@ -30,6 +36,8 @@ declare namespace LibLucy {
     js: string;
     /** The module's TypeScript declarations (.d.ts). */
     dts: string;
+    /** The compile's warnings, in the order the compiler reported them. */
+    warnings: Diagnostic[];
   }
 
   interface TypeScriptCompileResult {
@@ -38,6 +46,8 @@ declare namespace LibLucy {
      * Its syntax is erasable, so Node can run it as it is.
      */
     ts: string;
+    /** The compile's warnings, in the order the compiler reported them. */
+    warnings: Diagnostic[];
   }
 
   /** An error or warning from the compiler. */
@@ -45,9 +55,12 @@ declare namespace LibLucy {
     severity: 'error' | 'warning';
     /** The message alone, such as 'Unexpected identifier'. */
     message: string;
-    /** The line (counting from 1) of an error. 0 for warnings. */
+    /**
+     * The line it's about, counting from 1, or 0 for a warning about no
+     * one place in the source.
+     */
     line: number;
-    /** The column of an error. 0 for warnings. */
+    /** The column, counting from 0, with line. */
     column: number;
     /** The diagnostic as lucyc prints it, with ANSI colours. */
     text: string;
@@ -68,10 +81,10 @@ declare namespace LibLucy {
    * exported factory per machine, which returns a machine with `state`,
    * `context`, `send`, `subscribe`, `start` and `stop`.
    *
-   * Prints the compile's errors and warnings to the console as lucyc does:
-   * errors with console.error, warnings with console.log, one call each.
-   * Throws a CompileError if the source doesn't compile, after printing
-   * them.
+   * Prints the compile's errors and warnings to the console as lucyc does,
+   * unless print is false: errors with console.error, warnings with
+   * console.log, one call each. Returns the warnings in the result. Throws
+   * a CompileError if the source doesn't compile, after printing them.
    */
   export function compile(source: string, filename: string, options?: CompileOptions & { format?: 'js' }): CompileResult;
   /** The same, to TypeScript. */

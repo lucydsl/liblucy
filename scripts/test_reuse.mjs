@@ -19,7 +19,13 @@ const instance = new WebAssembly.Instance(wasmModule, {});
 // Failing compiles print their errors. Keep the expected ones out of the
 // test output.
 let quiet = false;
+// What compile prints with console.log: its warnings.
+const printed = [];
 const compile = createCompiler(instance, {
+  print(message) {
+    printed.push(message);
+    if(!quiet) console.log(message);
+  },
   printErr(message) {
     if(!quiet) console.error(message);
   }
@@ -111,6 +117,33 @@ for(let i = 0; i < 50; i++) {
   }
 }
 quiet = false;
+
+// A compile that succeeds returns its warnings, each at its place where it
+// has one; print: false keeps them off the console.
+{
+  const source = readFileSync(`${dir}/../unit/event-warnings/input.lucy`, 'utf-8');
+  quiet = true;
+  printed.length = 0;
+  compile(source, 'events.lucy');
+  if(printed.length !== 7) {
+    fail(`printed ${printed.length} warnings, not 7`);
+  }
+  printed.length = 0;
+  const result = compile(source, 'events.lucy', { print: false });
+  quiet = false;
+  if(printed.length > 0) {
+    fail(`print: false printed ${printed.length} lines`);
+  }
+  const first = result.warnings[0];
+  if(result.warnings.length !== 7 || !result.warnings.every(d => d.severity === 'warning' && d.line > 0) ||
+     first.line !== 5 || first.column !== 16 || !first.message.startsWith('Event [pong] in state [only]') ||
+     first.text !== `events.lucy:5:16: ${first.message}\n`) {
+    fail(`warnings: ${JSON.stringify(result.warnings.slice(0, 2))}`);
+  }
+  if(compile('state a {}\n', 'none.lucy').warnings.length !== 0) {
+    fail('a compile without warnings returned some');
+  }
+}
 
 compileSnapshots(2);
 

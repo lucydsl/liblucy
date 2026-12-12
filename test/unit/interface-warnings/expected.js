@@ -1,22 +1,22 @@
-spawn(kid) for [child] in state [idle] doesn't give machine [kid] the symbols it uses (actions.log, delays.wait, guards.ok), so it will throw when it uses them.
-spawn(kid) for [child] in state [idle] doesn't give machine [kid] the symbols it uses (actions.log, delays.wait, guards.ok), so it will throw when it uses them.
-invoke(timer) in state [waiting] doesn't give machine [timer] the symbols it uses (actions.ring), so it will throw when it uses them.
-Machine [reporter] sends its parent the event [unknown], which machine [boss], which spawns it, does not declare.
-spawn(card) for [b] in state [idle] doesn't give machine [card] its input [owner].
-spawn(card) for [c] in state [idle] doesn't give machine [card] its input [title].
-spawn(card) for [c] in state [idle] doesn't give machine [card] its input [owner].
-spawn(card) for [d] in state [idle] gives [colour], which machine [card] doesn't declare as an input.
-invoke(card) in state [waiting] doesn't give machine [card] its input [title].
-invoke(card) in state [waiting] doesn't give machine [card] its input [owner].
-spawn(gated) for [b] in state [idle] doesn't give machine [gated] the symbols it uses (actions.note), so it will throw when it uses them.
-spawn(gated) for [c] in state [idle] gives [:unused], which machine [gated] doesn't use.
-The spawn for [d] in state [idle] gives [:allowed], but a symbol can only be given to a machine of this file.
-The invoke in state [fetching] gives [title], but only a machine of this file is given inputs and symbols. A function is called with the context and the event.
-The invoke in state [fetching] gives [:allowed], but only a machine of this file is given inputs and symbols. A function is called with the context and the event.
-invoke(card) in state [waiting] doesn't give machine [card] its input [owner].
-invoke(card) in state [waiting] gives [colour], which machine [card] doesn't declare as an input.
-invoke(gated) in state [gating] doesn't give machine [gated] the symbols it uses (actions.note), so it will throw when it uses them.
-invoke(gated) in state [gating] gives [:extra], which machine [gated] doesn't use.
+test/unit/interface-warnings/input.lucy:25:16: spawn(kid) for [child] in state [idle] doesn't give machine [kid] the symbols it uses (actions.log, delays.wait, guards.ok), so it will throw when it uses them.
+test/unit/interface-warnings/input.lucy:25:16: spawn(kid) for [child] in state [idle] doesn't give machine [kid] the symbols it uses (actions.log, delays.wait, guards.ok), so it will throw when it uses them.
+test/unit/interface-warnings/input.lucy:31:8: invoke(timer) in state [waiting] doesn't give machine [timer] the symbols it uses (actions.ring), so it will throw when it uses them.
+test/unit/interface-warnings/input.lucy:44:8: Machine [reporter] sends its parent the event [unknown], which machine [boss], which spawns it, does not declare.
+test/unit/interface-warnings/input.lucy:66:16: spawn(card) for [b] in state [idle] doesn't give machine [card] its input [owner].
+test/unit/interface-warnings/input.lucy:66:16: spawn(card) for [c] in state [idle] doesn't give machine [card] its input [title].
+test/unit/interface-warnings/input.lucy:66:16: spawn(card) for [c] in state [idle] doesn't give machine [card] its input [owner].
+test/unit/interface-warnings/input.lucy:66:16: spawn(card) for [d] in state [idle] gives [colour], which machine [card] doesn't declare as an input.
+test/unit/interface-warnings/input.lucy:82:8: invoke(card) in state [waiting] doesn't give machine [card] its input [title].
+test/unit/interface-warnings/input.lucy:82:8: invoke(card) in state [waiting] doesn't give machine [card] its input [owner].
+test/unit/interface-warnings/input.lucy:96:16: spawn(gated) for [b] in state [idle] doesn't give machine [gated] the symbols it uses (actions.note), so it will throw when it uses them.
+test/unit/interface-warnings/input.lucy:96:16: spawn(gated) for [c] in state [idle] gives [:unused], which machine [gated] doesn't use.
+test/unit/interface-warnings/input.lucy:96:16: The spawn for [d] in state [idle] gives [:allowed], but a symbol can only be given to a machine of this file.
+test/unit/interface-warnings/input.lucy:118:8: The invoke in state [fetching] gives [title], but only a machine of this file is given inputs and symbols. A function is called with the context and the event.
+test/unit/interface-warnings/input.lucy:118:8: The invoke in state [fetching] gives [:allowed], but only a machine of this file is given inputs and symbols. A function is called with the context and the event.
+test/unit/interface-warnings/input.lucy:126:8: invoke(card) in state [waiting] doesn't give machine [card] its input [owner].
+test/unit/interface-warnings/input.lucy:126:8: invoke(card) in state [waiting] gives [colour], which machine [card] doesn't declare as an input.
+test/unit/interface-warnings/input.lucy:134:8: invoke(gated) in state [gating] doesn't give machine [gated] the symbols it uses (actions.note), so it will throw when it uses them.
+test/unit/interface-warnings/input.lucy:134:8: invoke(gated) in state [gating] gives [:extra], which machine [gated] doesn't use.
 export function createKid({ actions, context = {}, delays, guards } = {}) {
   const listeners = new Set();
   let busy = false;

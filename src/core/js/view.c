@@ -114,7 +114,7 @@ static void prepare_parts(Printer* printer, JSMachine* machine, JSState* state) 
     StateNode* node = state->node;
     if(node->part_name != NULL) {
       if(machine->view == NULL || str_map_get(machine->view->slots, node->part_name) == NULL) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT,
+        printer_warn_state(printer, state,
           "State [%s] has a part, view(%s), but the machine's view has no {part(%s)} to put it in.\n",
           state->path, node->part_name, node->part_name);
       } else if(printer->ssr) {

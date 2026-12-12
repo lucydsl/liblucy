@@ -140,6 +140,20 @@ void diagnostic_list_add_error(DiagnosticList* list, const char* filename,
     line + 1, column, str_builder_release(sb, NULL));
 }
 
+void diagnostic_list_add_warning_at(DiagnosticList* list, LucyStream stream,
+  const char* filename, long line, long column, const char* message) {
+  size_t len = strlen(message);
+  if(len > 0 && message[len - 1] == '\n') {
+    len--;
+  }
+  char* plain = xmalloc(size_add(len, 1));
+  memcpy(plain, message, len);
+  plain[len] = '\0';
+  StrBuilder* sb = str_builder_create();
+  str_builder_add_format(sb, "%s:%li:%li: %s\n", filename, line + 1, column, plain);
+  add(list, LUCY_SEVERITY_WARNING, stream, plain, line + 1, column, str_builder_release(sb, NULL));
+}
+
 void diagnostic_list_add_warning(DiagnosticList* list, LucyStream stream,
   const char* text) {
   size_t len = strlen(text);

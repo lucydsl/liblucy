@@ -284,7 +284,7 @@ static void check_targets(Printer* printer, JSState* states) {
     }
     if(state->top_final && (node->event_transition != NULL || node->immediate_transition != NULL ||
                              node->delay_transition != NULL || node->invoke != NULL)) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "State [%s] is final, so its transitions are never taken.\n", state->path);
     }
     check_targets(printer, state->child);
