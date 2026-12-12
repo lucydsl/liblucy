@@ -234,6 +234,10 @@ typedef struct Printer {
   // Where warnings go. The compile's result owns it.
   DiagnosticList* diagnostics;
   const char* source;
+  // The file the source was read from, for errors.
+  const char* filename;
+  // An error was reported, so the compile fails.
+  bool failed;
   Program* program;
   JSBuilder* jsb;
   JSMachine* machines;
@@ -289,6 +293,9 @@ typedef struct Printer {
 void printer_mark_spawned(Printer*);
 
 /* printer.c */
+
+/* Report an error at offset in the source, which fails the compile. */
+void printer_error_at(Printer*, size_t offset, const char* message);
 
 /* Warn that something can't be printed, with text as lucyc prints it. */
 void printer_warn(Printer*, LucyStream stream, const char* text);

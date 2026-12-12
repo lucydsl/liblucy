@@ -2,16 +2,18 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "js_builder.h"
 #include "printer.h"
 
-JSOutput js_print(Arena* arena, Program* program, const char* source,
+JSOutput js_print(Arena* arena, Program* program, const char* source, const char* filename,
   JSFormat format, JSTarget target, bool hydrate, DiagnosticList* diagnostics) {
   Printer printer = {
     .arena = arena,
     .diagnostics = diagnostics,
     .source = source,
+    .filename = filename,
     .program = program,
     .jsb = js_builder_create(),
     .ts = format == JS_FORMAT_TS,
@@ -59,6 +61,11 @@ JSOutput js_print(Arena* arena, Program* program, const char* source,
   JSOutput output = { 0 };
   char* text = js_builder_release(printer.jsb);
   printer.jsb = NULL;
+  if(printer.failed) {
+    free(text);
+    output.failed = true;
+    return output;
+  }
   if(printer.ts) {
     output.ts = text;
   } else {

@@ -1,0 +1,25 @@
+[1m[37mtest/snapshots/error_unknown_target/input.lucy[0m:12:17
+
+ [1m[31m𝒙[0m[31m Unknown state [clsoed], the target of a transition in state [editing.confirming].
+
+[0m[1m[37m    10[0m │   machine step {
+[1m[37m    11[0m │     initial state confirming {
+[1m[37m    12[0m │       confirm => clsoed
+                         [1m[31m˄[0m
+[1m[37m    13[0m │       next => editing.missing
+[1m[37m    14[0m │     }
+
+
+[1m[37mtest/snapshots/error_unknown_target/input.lucy[0m:13:14
+
+ [1m[31m𝒙[0m[31m Unknown state [editing.missing], the target of a transition in state [editing.confirming].
+
+[0m[1m[37m    11[0m │     initial state confirming {
+[1m[37m    12[0m │       confirm => clsoed
+[1m[37m    13[0m │       next => editing.missing
+                      [1m[31m˄[0m
+[1m[37m    14[0m │     }
+[1m[37m    15[0m │   }
+
+
+Compilation failed!

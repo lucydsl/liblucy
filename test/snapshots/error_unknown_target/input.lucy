@@ -1,0 +1,16 @@
+use './dialog.js' { showDialog }
+
+initial state closed {
+  open => editing
+}
+
+state editing {
+  @entry => action(showDialog)
+
+  machine step {
+    initial state confirming {
+      confirm => clsoed
+      next => editing.missing
+    }
+  }
+}

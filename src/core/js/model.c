@@ -226,13 +226,15 @@ static void check_target(Printer* printer, JSState* source, TransitionNode* tran
   JSState* scope;
   JSState* target = resolve_outward(source, transition->dest, &scope);
   if(target == NULL) {
+    // Looked for in state's machine and every machine around it. A
+    // transition to it couldn't leave or enter anything, so it's an error.
     StrBuilder* sb = str_builder_create();
     str_builder_add_str(sb, "Unknown state [");
     add_dest_text(sb, transition->dest);
-    str_builder_add_str(sb, "] in state [");
+    str_builder_add_str(sb, "], the target of a transition in state [");
     str_builder_add_str(sb, source->path);
-    str_builder_add_str(sb, "]. The transition's code will fail at run time.\n");
-    printer_warn(printer, LUCY_STREAM_STDOUT, str_builder_peek(sb));
+    str_builder_add_str(sb, "].");
+    printer_error_at(printer, transition->dest_start, str_builder_peek(sb));
     str_builder_destroy(sb);
     return;
   }
