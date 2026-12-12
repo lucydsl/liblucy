@@ -5,6 +5,25 @@
 #include <stdio.h>
 #include <string.h>
 
+void printer_error_at(Printer* printer, size_t offset, const char* message) {
+  // The line and column of offset, both counting from 0, as the error's
+  // text wants them.
+  size_t source_len = strlen(printer->source);
+  long line = 0;
+  long column = 0;
+  for(size_t i = 0; i < offset && i < source_len; i++) {
+    if(printer->source[i] == '\n') {
+      line++;
+      column = 0;
+    } else {
+      column++;
+    }
+  }
+  diagnostic_list_add_error(printer->diagnostics, printer->filename, printer->source, source_len, line, column,
+    message);
+  printer->failed = true;
+}
+
 void printer_warn(Printer* printer, LucyStream stream, const char* text) {
   diagnostic_list_add_warning(printer->diagnostics, stream, text);
 }

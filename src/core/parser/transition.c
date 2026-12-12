@@ -108,6 +108,7 @@ static ParseStatus consume_member_expression(Parser* parser, TransitionNode* tra
   ParseStatus status = PARSE_OK;
 
   MemberExpression* top_member_expression = expression_create_member(parser->arena);
+  transition_node->dest_start = parser->word_start;
   top_member_expression->owner = parser_take_word(parser);
   parser_next(parser);
   TokenType token = parser_next_token(parser);
@@ -306,6 +307,7 @@ ParseStatus parser_consume_transition(Parser* parser) {
               IdentifierExpression* identifier_expression = expression_create_identifier(parser->arena);
               identifier_expression->name = identifier;
               transition_node->dest = (Expression*)identifier_expression;
+              transition_node->dest_start = parser->word_start;
             }
             break;
           }

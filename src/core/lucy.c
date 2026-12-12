@@ -80,11 +80,11 @@ void lucy_compile(LucyResult* result, const char* source, const char* filename) 
   ParseResult parsed = parse(&arena, source, filename,
     &result->diagnostics);
   if(parsed.success) {
-    JSOutput output = js_print(&arena, parsed.program, source,
+    JSOutput output = js_print(&arena, parsed.program, source, filename,
       result->format == LUCY_FORMAT_TS ? JS_FORMAT_TS : JS_FORMAT_JS,
       result->target == LUCY_TARGET_SSR ? JS_TARGET_SSR : JS_TARGET_DOM, result->hydrate,
       &result->diagnostics);
-    result->success = true;
+    result->success = !output.failed;
     result->js = output.js;
     result->dts = output.dts;
     result->ts = output.ts;

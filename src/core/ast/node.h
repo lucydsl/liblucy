@@ -164,6 +164,8 @@ typedef struct TransitionNode {
   TransitionDelay* delay;
 
   struct Expression* dest;
+  // Where dest starts in the source, for an error about it.
+  size_t dest_start;
   TransitionAction* action;
   TransitionGuard* guard;
   struct TransitionNode* next;

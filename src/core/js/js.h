@@ -34,6 +34,9 @@ typedef struct JSOutput {
   char* dts;
   // The TypeScript module.
   char* ts;
+  // An error was added to the diagnostics: the output is NULL and the
+  // compile failed.
+  bool failed;
 } JSOutput;
 
 /*
@@ -42,5 +45,5 @@ typedef struct JSOutput {
  * if hydrate is set (see lucy_result_set_hydrate). Working memory comes from arena. Warnings about what the printer can't print are added
  * to diagnostics.
  */
-JSOutput js_print(Arena* arena, Program* program, const char* source,
+JSOutput js_print(Arena* arena, Program* program, const char* source, const char* filename,
   JSFormat format, JSTarget target, bool hydrate, DiagnosticList* diagnostics);
