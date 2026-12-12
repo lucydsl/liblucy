@@ -118,7 +118,10 @@ bool printer_immediate_takes_event(Printer* printer, JSState* state) {
 
 void printer_print_transition(Printer* printer, JSState* owner, TransitionNode* transition, bool has_event) {
   if(transition->dest != NULL) {
-    printer_print_exit_call(printer, owner, has_event);
+    // The state the transition leaves: owner, or for a target outside
+    // owner's level, its ancestor at that level, whose exit function
+    // exits the active state inside it first.
+    printer_print_exit_call(printer, printer_transition_scope(printer, owner, transition->dest), has_event);
   }
   printer_print_actions(printer, transition->action);
   if(transition->dest != NULL) {

@@ -60,6 +60,9 @@ struct JSState {
   // A final state of the top-level machine: entering it finishes the
   // machine. Final states of nested machines are just states.
   bool top_final;
+  // A transition from inside it targets a state outside it, so it can be
+  // left by something other than its own transitions.
+  bool left_from_inside;
   size_t delay_count;
   InvokeKind invoke_kind;
   JSMachine* invoked;
@@ -318,6 +321,9 @@ JSMachine* printer_find_machine(Printer*, const char* name);
  * there is no such state (printer_build_model warns about those).
  */
 JSState* printer_resolve_target(Printer*, JSState* source, Expression* dest);
+/* The state a transition from source to dest leaves: source, or the
+ * ancestor of source at the level dest was found at. */
+JSState* printer_transition_scope(Printer*, JSState* source, Expression* dest);
 /* The state that is active when state is entered without saying which of
  * its children to enter: state itself, or its initial child's leaf. */
 JSState* printer_leaf(JSState*);

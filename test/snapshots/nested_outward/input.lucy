@@ -1,0 +1,23 @@
+use './actions.js' { save, logEnterClosed, logExitEditing }
+
+initial state closed {
+  @entry => action(logEnterClosed)
+  open => editing
+}
+
+state editing {
+  @exit => action(logExitEditing)
+  close => closed
+
+  machine step {
+    initial state confirming {
+      confirm => saving
+    }
+
+    state saving {
+      invoke(save) {
+        done => closed
+      }
+    }
+  }
+}
