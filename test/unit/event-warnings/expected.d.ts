@@ -1,10 +1,10 @@
-Event [pong] in state [only] is not declared by machine [kid].
-Event [unused] is declared by machine [kid], but none of its states handles it.
-send(child, nope) in state [idle] sends an event that machine [kid] does not declare.
-assign(last) in state [idle] stores the data of event [stop], which is declared without any.
-send(kid, ping, ...) in state [idle] gives data to an event that machine [quiet] declares without any.
-[mixed] holds one machine where assign spawns into it, and a list where append does. Use one or the other.
-send(many, ping) in state [idle] sends to [many], which holds a list of machines. A send goes to one machine.
+test/unit/event-warnings/input.lucy:5:16: Event [pong] in state [only] is not declared by machine [kid].
+test/unit/event-warnings/input.lucy:1:8: Event [unused] is declared by machine [kid], but none of its states handles it.
+test/unit/event-warnings/input.lucy:18:16: send(child, nope) in state [idle] sends an event that machine [kid] does not declare.
+test/unit/event-warnings/input.lucy:18:16: assign(last) in state [idle] stores the data of event [stop], which is declared without any.
+test/unit/event-warnings/input.lucy:36:16: send(kid, ping, ...) in state [idle] gives data to an event that machine [quiet] declares without any.
+test/unit/event-warnings/input.lucy:44:8: [mixed] holds one machine where assign spawns into it, and a list where append does. Use one or the other.
+test/unit/event-warnings/input.lucy:45:16: send(many, ping) in state [idle] sends to [many], which holds a list of machines. A send goes to one machine.
 export type KidState = 'only';
 export interface KidEvents {
   ping: { type: 'ping'; data: number };

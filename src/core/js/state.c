@@ -118,7 +118,7 @@ static void print_invoke(Printer* printer, JSState* state) {
       js_builder_close(jsb, "});");
     }
     if(error != NULL) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT, "State [%s] invokes a machine, which never sends error.\n", state->path);
+      printer_warn_state(printer, state, "State [%s] invokes a machine, which never sends error.\n", state->path);
     }
     js_builder_line(jsb, "child.start();");
     return;

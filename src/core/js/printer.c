@@ -5,13 +5,11 @@
 #include <stdio.h>
 #include <string.h>
 
-void printer_error_at(Printer* printer, size_t offset, const char* message) {
-  // The line and column of offset, both counting from 0, as the error's
-  // text wants them.
-  size_t source_len = strlen(printer->source);
+// The line and column of offset in the source, both counting from 0.
+static void position_of(Printer* printer, size_t offset, long* line_out, long* column_out) {
   long line = 0;
   long column = 0;
-  for(size_t i = 0; i < offset && i < source_len; i++) {
+  for(size_t i = 0; i < offset && printer->source[i] != '\0'; i++) {
     if(printer->source[i] == '\n') {
       line++;
       column = 0;
@@ -19,9 +17,65 @@ void printer_error_at(Printer* printer, size_t offset, const char* message) {
       column++;
     }
   }
-  diagnostic_list_add_error(printer->diagnostics, printer->filename, printer->source, source_len, line, column,
-    message);
+  *line_out = line;
+  *column_out = column;
+}
+
+void printer_error_at(Printer* printer, size_t offset, const char* message) {
+  long line;
+  long column;
+  position_of(printer, offset, &line, &column);
+  diagnostic_list_add_error(printer->diagnostics, printer->filename, printer->source, strlen(printer->source), line,
+    column, message);
   printer->failed = true;
+}
+
+// A warning at offset, formatted.
+static void warn_at(Printer* printer, size_t offset, const char* format, va_list args) STR_BUILDER_PRINTF(3, 0);
+static void warn_at(Printer* printer, size_t offset, const char* format, va_list args) {
+  va_list args_copy;
+  va_copy(args_copy, args);
+  int len = vsnprintf(NULL, 0, format, args_copy);
+  va_end(args_copy);
+  size_t size = len > 0 ? (size_t)len + 1 : 1;
+  char* message = arena_alloc(printer->arena, size);
+  message[0] = '\0';
+  if(len > 0) {
+    vsnprintf(message, size, format, args);
+  }
+  long line;
+  long column;
+  position_of(printer, offset, &line, &column);
+  diagnostic_list_add_warning_at(printer->diagnostics, LUCY_STREAM_STDOUT, printer->filename, line, column, message);
+}
+
+void printer_warn_state(Printer* printer, const JSState* state, const char* format, ...) {
+  va_list args;
+  va_start(args, format);
+  warn_at(printer, state->node->name.start, format, args);
+  va_end(args);
+}
+
+void printer_warn_machine(Printer* printer, const JSMachine* machine, const char* format, ...) {
+  va_list args;
+  va_start(args, format);
+  if(machine->node->has_name) {
+    warn_at(printer, machine->node->name.start, format, args);
+  } else {
+    // The file's unnamed machine has no name to point at.
+    va_list args_copy;
+    va_copy(args_copy, args);
+    int len = vsnprintf(NULL, 0, format, args_copy);
+    va_end(args_copy);
+    size_t size = len > 0 ? (size_t)len + 1 : 1;
+    char* text = arena_alloc(printer->arena, size);
+    text[0] = '\0';
+    if(len > 0) {
+      vsnprintf(text, size, format, args);
+    }
+    printer_warn(printer, LUCY_STREAM_STDOUT, text);
+  }
+  va_end(args);
 }
 
 void printer_warn(Printer* printer, LucyStream stream, const char* text) {

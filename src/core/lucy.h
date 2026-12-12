@@ -127,9 +127,9 @@ LucyStream lucy_diagnostic_stream(const LucyDiagnostic* diagnostic);
 const char* lucy_diagnostic_message(const LucyDiagnostic* diagnostic);
 
 /*
- * Where in the source an error is, as its text shows it: the line counting
- * from 1, and the column. Both are 0 for a diagnostic without a position
- * (every warning).
+ * Where in the source an error or warning is, as its text shows it: the
+ * line counting from 1, and the column counting from 0. Both are 0 for a
+ * diagnostic without a position (a warning about no one place).
  *
  * Known bug: errors reported at the parser's current position (most
  * "Unexpected identifier" errors, for one) point a line too far down.

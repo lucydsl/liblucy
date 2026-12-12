@@ -377,7 +377,7 @@ static void check_child(Printer* printer, JSMachine* machine, JSMachine* child, 
   }
   for(StringListIterator it = string_list_iterator(&child->interface->parent_events); string_list_next(&it);) {
     if(printer_find_event(machine, it.node->value) == NULL) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_machine(printer, machine,
         "Machine [%s] sends its parent the event [%s], which machine [%s], which %s it, does not declare.\n",
         child->name, it.node->value, machine->name, how);
     }
@@ -402,14 +402,14 @@ static void check_inputs(Printer* printer, JSState* state, const char* what, Spa
       }
     }
     if(!given) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "%s in state [%s] doesn't give machine [%s] its input [%s].\n",
         what, state->path, child->name, input->name);
     }
   }
   for(SpawnField* field = spawn->fields; field != NULL; field = field->next) {
     if(!field->symbol && printer_find_input(child, field->name) == NULL) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "%s in state [%s] gives [%s], which machine [%s] doesn't declare as an input.\n",
         what, state->path, field->name, child->name);
     }
@@ -443,7 +443,7 @@ static void check_symbols(Printer* printer, JSState* state, const char* what, Sp
     }
   }
   if(str_builder_peek(missing)[0] != '\0') {
-    printer_warnf(printer, LUCY_STREAM_STDOUT,
+    printer_warn_state(printer, state,
       "%s in state [%s] doesn't give machine [%s] the symbols it uses (%s), so it will throw when it uses them.\n",
       what, state->path, child->name, str_builder_peek(missing));
   }
@@ -459,7 +459,7 @@ static void check_symbols(Printer* printer, JSState* state, const char* what, Sp
       }
     }
     if(!used) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "%s in state [%s] gives [:%s], which machine [%s] doesn't use.\n",
         what, state->path, field->name, child->name);
     }
@@ -485,7 +485,7 @@ static void check_spawns(Printer* printer, JSMachine* machine, JSState* state, T
     // What anything else uses its symbols for isn't known.
     for(SpawnField* field = spawn->fields; field != NULL; field = field->next) {
       if(field->symbol) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT,
+        printer_warn_state(printer, state,
           "The spawn for [%s] in state [%s] gives [:%s], but a symbol can only be given to a machine of this file.\n",
           assign->key, state->path, field->name);
       }
@@ -525,7 +525,7 @@ static void check_states(Printer* printer, JSMachine* machine, JSState* state, S
       // A function is called with the context and the event, and that
       // is all it is given.
       for(SpawnField* field = node->invoke->spawn->fields; field != NULL; field = field->next) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT,
+        printer_warn_state(printer, state,
           "The invoke in state [%s] gives [%s%s], but only a machine of this file is given inputs and symbols. A function is called with the context and the event.\n",
           state->path, field->symbol ? ":" : "", field->name);
       }

@@ -184,7 +184,7 @@ static void check_action(Printer* printer, JSMachine* machine, JSState* state, J
   if(expression->type == EXPRESSION_ASSIGN) {
     AssignExpression* assign = (AssignExpression*)expression;
     if(assign->value == NULL && event != NULL && event->type == NULL) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "assign(%s) in state [%s] stores the data of event [%s], which is declared without any.\n",
         assign->key, state->path, event->name);
     }
@@ -194,7 +194,7 @@ static void check_action(Printer* printer, JSMachine* machine, JSState* state, J
       return;
     }
     if(str_set_contains(&actors->lists, send->actor) && !str_set_contains(&actors->singles, send->actor)) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "send(%s, %s) in state [%s] sends to [%s], which holds a list of machines. A send goes to one machine.\n",
         send->actor, send->event, state->path, send->actor);
       return;
@@ -205,11 +205,11 @@ static void check_action(Printer* printer, JSMachine* machine, JSState* state, J
     }
     JSEvent* declared = printer_find_event(actor, send->event);
     if(declared == NULL) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "send(%s, %s) in state [%s] sends an event that machine [%s] does not declare.\n",
         send->actor, send->event, state->path, actor->name);
     } else if(declared->type == NULL && send->data != NULL) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_state(printer, state,
         "send(%s, %s, ...) in state [%s] gives data to an event that machine [%s] declares without any.\n",
         send->actor, send->event, state->path, actor->name);
     }
@@ -228,7 +228,7 @@ static void check_handled(Printer* printer, JSMachine* machine, JSState* state, 
       if(printer_find_event(machine, name) != NULL) {
         str_set_add(handled, name);
       } else if(str_set_add(warned, name)) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT,
+        printer_warn_state(printer, state,
           "Event [%s] in state [%s] is not declared by machine [%s].\n", name, state->path, machine->name);
       }
     }
@@ -245,7 +245,7 @@ void printer_check_events(Printer* printer, JSMachine* machine) {
     check_handled(printer, machine, machine->states, &handled, &warned);
     for(JSEvent* event = machine->events; event != NULL; event = event->next) {
       if(!str_set_contains(&handled, event->name)) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT,
+        printer_warn_machine(printer, machine,
           "Event [%s] is declared by machine [%s], but none of its states handles it.\n", event->name, machine->name);
       }
     }
@@ -258,7 +258,7 @@ void printer_check_events(Printer* printer, JSMachine* machine) {
   visit_machine(printer, machine, collect_spawn, &actors);
   for(StringListIterator it = string_list_iterator(&actors.list_keys); string_list_next(&it);) {
     if(str_set_contains(&actors.singles, it.node->value)) {
-      printer_warnf(printer, LUCY_STREAM_STDOUT,
+      printer_warn_machine(printer, machine,
         "[%s] holds one machine where assign spawns into it, and a list where append does. Use one or the other.\n",
         it.node->value);
     }

@@ -47,6 +47,13 @@ void diagnostic_list_add_error(DiagnosticList*, const char* filename,
   const char* message);
 
 /*
+ * Add a warning about line and column (both counting from 0) of filename:
+ * its text is the position and message, as `file:line:column: message`.
+ */
+void diagnostic_list_add_warning_at(DiagnosticList*, LucyStream stream,
+  const char* filename, long line, long column, const char* message);
+
+/*
  * Add a warning whose text is text alone, to be printed to stream. Its
  * message is the text without a final newline.
  */
