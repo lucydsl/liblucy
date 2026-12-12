@@ -243,6 +243,10 @@ typedef struct Printer {
   JSMachine* machines;
   // `action name = ...` and `guard name = ...`, by name.
   StrMap* bindings;
+  // Imports renamed in the output, by name, as they share a name the output
+  // uses for itself (printer_import_name); and the aliases.
+  StrMap* import_names;
+  StrSet import_aliases;
   // The names used as the types of events. An import with one of these
   // names is a type, which the JavaScript leaves out.
   StrSet type_names;
@@ -430,10 +434,14 @@ bool printer_view_has_list(Printer*, const char* key);
  * taken out. */
 void printer_print_part_enter(Printer*, JSState*);
 void printer_print_part_exit(Printer*, JSState*);
-/* Whether a name is one the source imports. */
+/* Whether a name is one the source imports, or an import's alias. */
 bool printer_is_imported(Printer*, const char* name);
-/* A name for one of the output's own variables that no import has. */
+/* The name of one of the output's own variables: base. An import with the
+ * name is renamed instead (printer_import_name). */
 const char* printer_free_name(Printer*, const char* base);
+/* What the output calls an import: its name, or its alias when the output
+ * uses the name for itself. */
+const char* printer_import_name(Printer*, const char* name);
 
 /* machine.c */
 

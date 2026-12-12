@@ -589,15 +589,17 @@ static void set_invoke_kinds(Printer* printer, JSState* states) {
   }
 }
 
-// The names the output uses for its own things, which an import can't
-// share.
-static const char* const reserved_names[] = {
+// Names the output always declares, in a factory or in the module: its
+// variables and parameters, and its helpers.
+static const char* const output_names[] = {
   "listeners", "states", "machine", "notify", "event", "handler", "listener",
   "promise", "data", "error", "child", "actions", "assigns", "context",
-  "delays", "guards", "services", NULL
+  "delays", "guards", "services", "busy", "queue", "run", "parent", "actor",
+  "dom", "nodes", "template", "attr", "escape", "render", "hydrate",
+  "claimText", "clearRegion", "node", "part", NULL
 };
 
-bool printer_is_imported(Printer* printer, const char* name) {
+static bool is_import(Printer* printer, const char* name) {
   for(Node* node = printer->program->body; node != NULL; node = node->next) {
     if(node->type != NODE_IMPORT) {
       continue;
@@ -611,40 +613,84 @@ bool printer_is_imported(Printer* printer, const char* name) {
   return false;
 }
 
-// base, or base2, base3, ...
-const char* printer_free_name(Printer* printer, const char* base) {
-  const char* name = base;
-  for(unsigned n = 2; printer_is_imported(printer, name); n++) {
-    char suffix[16];
-    snprintf(suffix, sizeof(suffix), "%u", n);
-    name = printer_concat(printer, base, suffix);
-  }
-  return name;
+bool printer_is_imported(Printer* printer, const char* name) {
+  return is_import(printer, name) || str_set_contains(&printer->import_aliases, name);
 }
 
-// Warn about `use` imports whose names the output needs for itself.
-static void check_imports(Printer* printer) {
+const char* printer_free_name(Printer* printer, const char* base) {
+  (void)printer;
+  return base;
+}
+
+const char* printer_import_name(Printer* printer, const char* name) {
+  const char* alias = str_map_get(printer->import_names, name);
+  return alias != NULL ? alias : name;
+}
+
+// The names a state's functions and variables have.
+static void add_state_names(Printer* printer, StrSet* names, JSState* state) {
+  for(; state != NULL; state = state->next) {
+    str_set_add(names, printer_concat(printer, "enter", state->ident));
+    str_set_add(names, printer_concat(printer, "exit", state->ident));
+    str_set_add(names, printer_concat(printer, "always", state->ident));
+    str_set_add(names, printer_concat(printer, state->var, "Promise"));
+    str_set_add(names, printer_concat(printer, state->var, "Child"));
+    for(size_t i = 0; i < state->delay_count; i++) {
+      str_set_add(names, printer_timer_name(printer, state, i));
+    }
+    for(TransitionNode* t = state->node->event_transition; t != NULL; t = t->next) {
+      const char* event = printer_event_name(t);
+      if(event != NULL) {
+        str_set_add(names, printer_handler_name(printer, state, event));
+      }
+    }
+    if(state->part_var != NULL) {
+      str_set_add(names, state->part_var);
+      str_set_add(names, state->part_make);
+      str_set_add(names, state->part_template);
+    }
+    add_state_names(printer, names, state->child);
+  }
+}
+
+/*
+ * The output's own names never change; an import that has one of them is
+ * renamed in the output instead: `import { enterClosed as enterClosed2 }`,
+ * with the alias wherever the import is used. So the names the output
+ * declares don't depend on what the source imports.
+ */
+static void name_imports(Printer* printer) {
+  StrSet declared;
+  str_set_init(&declared, printer->arena);
+  for(size_t i = 0; output_names[i] != NULL; i++) {
+    str_set_add(&declared, output_names[i]);
+  }
+  for(JSMachine* machine = printer->machines; machine != NULL; machine = machine->next) {
+    str_set_add(&declared, machine->factory);
+    if(machine->view != NULL) {
+      str_set_add(&declared, machine->view->template_var);
+    }
+    add_state_names(printer, &declared, machine->states);
+  }
   for(Node* node = printer->program->body; node != NULL; node = node->next) {
     if(node->type != NODE_IMPORT) {
       continue;
     }
     for(Node* child = node->child; child != NULL; child = child->next) {
       const char* name = ((ImportSpecifierNode*)child)->imported;
-      bool reserved = false;
-      for(size_t i = 0; reserved_names[i] != NULL; i++) {
-        if(strcmp(name, reserved_names[i]) == 0) {
-          reserved = true;
-        }
+      if(!str_set_contains(&declared, name) || printer_is_type_name(printer, name)) {
+        continue;
       }
-      for(JSMachine* machine = printer->machines; machine != NULL; machine = machine->next) {
-        if(strcmp(name, machine->factory) == 0) {
-          reserved = true;
-        }
+      const char* alias = name;
+      for(unsigned n = 2; str_set_contains(&declared, alias) || is_import(printer, alias) ||
+                          str_set_contains(&printer->import_aliases, alias); n++) {
+        char suffix[16];
+        snprintf(suffix, sizeof(suffix), "%u", n);
+        alias = printer_concat(printer, name, suffix);
       }
-      if(reserved) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT,
-          "The import [%s] has a name the compiled module uses itself, so the module will not work.\n", name);
-      }
+      char* stored = arena_strdup(printer->arena, alias);
+      str_map_set(printer->import_names, name, stored);
+      str_set_add(&printer->import_aliases, stored);
     }
   }
 }
@@ -681,7 +727,8 @@ void printer_build_model(Printer* printer) {
     tail = &machine->next;
   }
 
-  check_imports(printer);
+  printer->import_names = str_map_create(printer->arena);
+  str_set_init(&printer->import_aliases, printer->arena);
   printer->busy = printer_free_name(printer, "busy");
   printer->queue = printer_free_name(printer, "queue");
   printer->run = printer_free_name(printer, "run");
@@ -714,6 +761,7 @@ void printer_build_model(Printer* printer) {
     printer_build_interface(printer, machine);
   }
   printer_forward_symbols(printer);
+  name_imports(printer);
   for(JSMachine* machine = printer->machines; machine != NULL; machine = machine->next) {
     printer_check_events(printer, machine);
     printer_check_interfaces(printer, machine);

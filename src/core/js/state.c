@@ -127,7 +127,8 @@ static void print_invoke(Printer* printer, JSState* state) {
   Expression* ref = invoke->expr->ref;
   js_builder_add_indent(jsb);
   if(ref->type == EXPRESSION_IDENTIFIER) {
-    js_builder_add_format(jsb, "const promise = %s(machine.context, event);\n", ((IdentifierExpression*)ref)->name);
+    js_builder_add_format(jsb, "const promise = %s(machine.context, event);\n",
+      printer_import_name(printer, ((IdentifierExpression*)ref)->name));
   } else {
     js_builder_add_format(jsb, "const promise = services.%s(machine.context, event);\n", ((SymbolExpression*)ref)->name);
   }
