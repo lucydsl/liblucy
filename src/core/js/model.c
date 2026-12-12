@@ -131,11 +131,10 @@ static JSState* find_sibling(JSState* states, const char* name) {
   return NULL;
 }
 
-JSState* printer_resolve_target(Printer* printer, JSState* source, Expression* dest) {
-  (void)printer;
-  JSState* siblings = source->parent == NULL ? source->machine->states : source->parent->child;
+// dest, a name or a dotted path (idle.errored), among siblings and then
+// down through their children, or NULL.
+static JSState* resolve_among(JSState* siblings, Expression* dest) {
   Expression* expression = dest;
-  JSState* state = NULL;
   while(true) {
     const char* name;
     Expression* rest = NULL;
@@ -148,13 +147,49 @@ JSState* printer_resolve_target(Printer* printer, JSState* source, Expression* d
     } else {
       return NULL;
     }
-    state = find_sibling(siblings, name);
+    JSState* state = find_sibling(siblings, name);
     if(state == NULL || rest == NULL) {
       return state;
     }
     siblings = state->child;
     expression = rest;
   }
+}
+
+/*
+ * Where a transition from source to dest is resolved: among source's
+ * siblings, and if it isn't there, among its parent's, and so on out to
+ * the machine's top level, as names are in nested scopes. The nearest
+ * wins. *scope_out gets the state the transition leaves: source when the
+ * target is its sibling, or the ancestor of source at the target's level.
+ */
+static JSState* resolve_outward(JSState* source, Expression* dest, JSState** scope_out) {
+  for(JSState* level = source; level != NULL; level = level->parent) {
+    JSState* siblings = level->parent == NULL ? level->machine->states : level->parent->child;
+    JSState* target = resolve_among(siblings, dest);
+    if(target != NULL) {
+      if(scope_out != NULL) {
+        *scope_out = level;
+      }
+      return target;
+    }
+  }
+  if(scope_out != NULL) {
+    *scope_out = source;
+  }
+  return NULL;
+}
+
+JSState* printer_resolve_target(Printer* printer, JSState* source, Expression* dest) {
+  (void)printer;
+  return resolve_outward(source, dest, NULL);
+}
+
+JSState* printer_transition_scope(Printer* printer, JSState* source, Expression* dest) {
+  (void)printer;
+  JSState* scope;
+  resolve_outward(source, dest, &scope);
+  return scope;
 }
 
 // dest as text, for a warning about it.
@@ -188,7 +223,8 @@ static void check_target(Printer* printer, JSState* source, TransitionNode* tran
   if(transition->dest == NULL) {
     return;
   }
-  JSState* target = printer_resolve_target(printer, source, transition->dest);
+  JSState* scope;
+  JSState* target = resolve_outward(source, transition->dest, &scope);
   if(target == NULL) {
     StrBuilder* sb = str_builder_create();
     str_builder_add_str(sb, "Unknown state [");
@@ -200,8 +236,17 @@ static void check_target(Printer* printer, JSState* source, TransitionNode* tran
     str_builder_destroy(sb);
     return;
   }
+  // A target outside source's level leaves each state on the way out, up
+  // to the scope, which can then be left while their timers or invokes
+  // are pending.
+  for(JSState* state = source->parent; state != NULL && scope != source; state = state->parent) {
+    state->left_from_inside = true;
+    if(state == scope) {
+      break;
+    }
+  }
   bool chain_has_work = false;
-  for(JSState* state = target->parent; state != NULL && state != source->parent; state = state->parent) {
+  for(JSState* state = target->parent; state != NULL && state != scope->parent; state = state->parent) {
     if(has_own_enter_work(state)) {
       chain_has_work = true;
     }
@@ -210,7 +255,7 @@ static void check_target(Printer* printer, JSState* source, TransitionNode* tran
     return;
   }
   target->flags |= STATE_NEEDS_ENTER;
-  for(JSState* state = target->parent; state != source->parent; state = state->parent) {
+  for(JSState* state = target->parent; state != scope->parent; state = state->parent) {
     state->flags |= STATE_NEEDS_ENTER | STATE_ENTER_TAKES_CHILD | STATE_ENTER_TAKES_EVENT;
     if(state->initial != NULL) {
       state->initial->flags |= STATE_NEEDS_ENTER;
@@ -306,7 +351,7 @@ static bool any_targetless(TransitionNode* transition) {
 // in.
 static bool can_leave_early(JSState* state) {
   StateNode* node = state->node;
-  if(node->event_transition != NULL || node->immediate_transition != NULL) {
+  if(node->event_transition != NULL || node->immediate_transition != NULL || state->left_from_inside) {
     return true;
   }
   for(JSState* ancestor = state->parent; ancestor != NULL; ancestor = ancestor->parent) {
@@ -331,7 +376,9 @@ static bool promise_needs_exit(JSState* state) {
 }
 
 JSState* printer_enter_point(Printer* printer, JSState* owner, Expression* dest, JSState** target_out) {
-  JSState* target = printer_resolve_target(printer, owner, dest);
+  (void)printer;
+  // Entered from the level the target was found at.
+  JSState* target = resolve_outward(owner, dest, &owner);
   if(target_out != NULL) {
     *target_out = target;
   }
@@ -373,7 +420,8 @@ bool printer_transition_takes_event(Printer* printer, JSState* owner, Transition
     return true;
   }
   if(transition->dest != NULL) {
-    if((owner->flags & STATE_NEEDS_EXIT) && (owner->flags & STATE_EXIT_TAKES_EVENT)) {
+    JSState* scope = printer_transition_scope(printer, owner, transition->dest);
+    if((scope->flags & STATE_NEEDS_EXIT) && (scope->flags & STATE_EXIT_TAKES_EVENT)) {
       return true;
     }
     return printer_enter_takes_event(printer, owner, transition->dest);
