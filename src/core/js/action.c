@@ -31,7 +31,7 @@ static void add_spawn_callee(Printer* printer, SpawnExpression* spawn, JSMachine
   if(target->type == EXPRESSION_IDENTIFIER) {
     const char* name = ((IdentifierExpression*)target)->name;
     *machine_out = printer_find_machine(printer, name);
-    js_builder_add_str(jsb, *machine_out != NULL ? (*machine_out)->factory : name);
+    js_builder_add_str(jsb, *machine_out != NULL ? (*machine_out)->factory : printer_import_name(printer, name));
   } else if(target->type == EXPRESSION_SYMBOL) {
     js_builder_add_format(jsb, "services.%s", ((SymbolExpression*)target)->name);
   }
@@ -55,7 +55,7 @@ static void add_value(Printer* printer, Expression* value) {
     } else if(strcmp(name, "parent") == 0) {
       js_builder_add_str(jsb, printer->parent);
     } else {
-      js_builder_add_format(jsb, "%s(%s, event)", name, printer_context(printer));
+      js_builder_add_format(jsb, "%s(%s, event)", printer_import_name(printer, name), printer_context(printer));
     }
   } else if(value->type == EXPRESSION_SYMBOL) {
     js_builder_add_format(jsb, "assigns.%s(%s, event)", ((SymbolExpression*)value)->name, printer_context(printer));
@@ -217,7 +217,7 @@ void printer_add_spawn_call(Printer* printer, SpawnExpression* spawn, bool start
         // One of this machine's own, which it has in the same option.
         js_builder_line(jsb, "%s: %s.%s%s", field->name, option, ((SymbolExpression*)field->value)->name, comma);
       } else {
-        const char* function = ((IdentifierExpression*)field->value)->name;
+        const char* function = printer_import_name(printer, ((IdentifierExpression*)field->value)->name);
         if(strcmp(function, field->name) == 0) {
           js_builder_line(jsb, "%s%s", function, comma);
         } else {
@@ -304,7 +304,7 @@ static void print_assign(Printer* printer, AssignExpression* assign) {
   } else {
     switch(value->type) {
       case EXPRESSION_IDENTIFIER: {
-        js_builder_add_format(jsb, "%s(context, event)", ((IdentifierExpression*)value)->name);
+        js_builder_add_format(jsb, "%s(context, event)", printer_import_name(printer, ((IdentifierExpression*)value)->name));
         break;
       }
       case EXPRESSION_SYMBOL: {
@@ -374,7 +374,7 @@ static void print_assign_alone(Printer* printer, AssignExpression* assign) {
   } else {
     switch(value->type) {
       case EXPRESSION_IDENTIFIER: {
-        js_builder_add_format(jsb, "%s(machine.context, event)", ((IdentifierExpression*)value)->name);
+        js_builder_add_format(jsb, "%s(machine.context, event)", printer_import_name(printer, ((IdentifierExpression*)value)->name));
         break;
       }
       case EXPRESSION_SYMBOL: {
@@ -504,7 +504,7 @@ static void print_send(Printer* printer, SendExpression* send) {
 // (from the options bag named by bag).
 static void print_call(Printer* printer, Expression* ref, const char* bag) {
   if(ref->type == EXPRESSION_IDENTIFIER) {
-    js_builder_line(printer->jsb, "%s(machine.context, event);", ((IdentifierExpression*)ref)->name);
+    js_builder_line(printer->jsb, "%s(machine.context, event);", printer_import_name(printer, ((IdentifierExpression*)ref)->name));
   } else if(ref->type == EXPRESSION_SYMBOL) {
     js_builder_line(printer->jsb, "%s.%s(machine.context, event);", bag, ((SymbolExpression*)ref)->name);
   }
@@ -599,7 +599,7 @@ void printer_add_delay_length(Printer* printer, DelayExpression* delay) {
   if(delay->ref == NULL) {
     js_builder_add_format(jsb, "%d", delay->time);
   } else if(delay->ref->type == EXPRESSION_IDENTIFIER) {
-    js_builder_add_format(jsb, "%s(machine.context, event)", ((IdentifierExpression*)delay->ref)->name);
+    js_builder_add_format(jsb, "%s(machine.context, event)", printer_import_name(printer, ((IdentifierExpression*)delay->ref)->name));
   } else if(delay->ref->type == EXPRESSION_SYMBOL) {
     js_builder_add_format(jsb, "delays.%s(machine.context, event)", ((SymbolExpression*)delay->ref)->name);
   }
@@ -622,7 +622,7 @@ void printer_add_guards(Printer* printer, TransitionGuard* guard) {
     if(ref == NULL) {
       js_builder_add_str(jsb, "true");
     } else if(ref->type == EXPRESSION_IDENTIFIER) {
-      js_builder_add_format(jsb, "%s(machine.context, event)", ((IdentifierExpression*)ref)->name);
+      js_builder_add_format(jsb, "%s(machine.context, event)", printer_import_name(printer, ((IdentifierExpression*)ref)->name));
     } else if(ref->type == EXPRESSION_SYMBOL) {
       js_builder_add_format(jsb, "guards.%s(machine.context, event)", ((SymbolExpression*)ref)->name);
     } else {

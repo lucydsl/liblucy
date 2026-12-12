@@ -16,6 +16,11 @@ bool printer_print_import(Printer* printer, ImportNode* import_node) {
     }
     js_builder_add_str(jsb, any ? ", " : "import { ");
     js_builder_add_str(jsb, specifier->imported);
+    // Renamed, when the output uses the name for itself.
+    const char* alias = printer_import_name(printer, specifier->imported);
+    if(alias != specifier->imported) {
+      js_builder_add_format(jsb, " as %s", alias);
+    }
     any = true;
   }
   if(any) {

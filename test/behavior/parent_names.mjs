@@ -1,5 +1,5 @@
-// The variable for a machine's parent takes another name when the source
-// imports something called parent, while the option keeps its name.
+// An import called parent is renamed in the output, and the machine's
+// parent keeps its name, as the variable and as the option.
 export const source = `
 use './util.js' { parent }
 

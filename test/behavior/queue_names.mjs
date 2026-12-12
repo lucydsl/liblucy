@@ -1,6 +1,7 @@
-// The queue's own variables (busy, queue, run) take other names when the
-// source imports something called that, so the imports still work: no
-// warning (the harness fails on one), and the queue works as well.
+// Imports called what the queue's own variables are called (busy, queue,
+// run) are renamed in the output, and the queue keeps its names: the
+// imports still work, with no warning (the harness fails on one), and the
+// queue works as well.
 export const source = `
 use './util.js' { run, queue, busy }
 
@@ -46,6 +47,8 @@ export default function run({ mod, helpers, log, clock, assert }) {
   assert.equal(job.state, 'idle');
 
   const text = mod.createJob.toString();
-  assert.ok(text.includes('function run2(step'));
-  assert.ok(text.includes('queue2.push(event)') && text.includes('busy2 = true'));
+  assert.ok(text.includes('function run(step'));
+  assert.ok(text.includes('queue.push(event)') && text.includes('busy = true'));
+  assert.ok(text.includes('run2(machine.context, event)') && text.includes('busy2(machine.context, event)') &&
+    text.includes('queue2(machine.context, event)'), 'the imports are called by their aliases');
 }
