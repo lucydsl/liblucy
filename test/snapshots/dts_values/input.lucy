@@ -1,0 +1,22 @@
+// What literals and paths assign are keys of the context, like any other.
+use './types' { User }
+
+machine session {
+  event login(User)
+  event finish
+
+  initial state idle {
+    login => assign(user) => assign(name, event.data.name) => assign(done, false) => active
+  }
+
+  state active {
+    finish => guard(!done) => assign(done, true) => idle
+  }
+}
+
+machine settings {
+  input theme = 'dark'
+  input size = 12
+
+  initial state shown {}
+}

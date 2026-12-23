@@ -1,0 +1,7 @@
+machine counter {
+  initial state idle {}
+
+  view {
+    <p hidden={isEmpty(items)}></p>
+  }
+}

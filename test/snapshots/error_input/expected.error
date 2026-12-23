@@ -22,7 +22,7 @@
 
 [1m[37mtest/snapshots/error_input/input.lucy[0m:5:15
 
- [1m[31m𝒙[0m[31m Expected the end of the line after an input. Its type goes in parentheses, as in input owner(Type).
+ [1m[31m𝒙[0m[31m Expected the end of the line after an input. Its type goes in parentheses, as in input owner(Type), and a default after an =, as in input owner = 0.
 
 [0m[1m[37m    3[0m │ machine item {
 [1m[37m    4[0m │   input title(string[])

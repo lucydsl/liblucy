@@ -55,6 +55,32 @@ machine session {
 - The declarations change nothing in the JavaScript. The compiler warns about a transition on an event the machine doesn't declare, a declared event no state handles, `assign(key)` on an event declared without data, and `send(child, event)` to a machine spawned from the same file that doesn't declare `event`. A machine that declares no events is not checked.
 - In the `.d.ts`, the machine's events become `SessionEvents` (by name, so `SessionEvents['login']` types the event parameter of an imported guard or action) and their union `SessionEvent`. `send` takes a `SessionEvent`, or the name alone for an event without data. What the options supply is typed with the events it is used on, and the `context` passed in has to be able to hold the data that `assign(key)` stores.
 
+## Values
+
+Lucy names values; it never computes them. Wherever a value goes (the second argument of `assign`, a line of a spawn's or an invoke's block, the data of a `send`), it is one of:
+
+- a literal: a string, `'text'` or `"text"`, with JavaScript's `\n`, `\t`, `\\`, `\'` and `\"` escapes; a number, `0`, `-1`, `2.5`; `true`, `false` or `null`;
+- a path: `event.data`, `context.key`, or deeper, `event.data.user.name`, `context.user.name`. A name after the first may not be there (`event.data?.user?.name` in the output), and then the value is `undefined`;
+- `self` (the machine) or `parent` (its parent);
+- a function, from `use` or a `:symbol` in `assigns`, called with `(context, event)`.
+
+```lucy
+machine session {
+  initial state introducing {
+    => assign(state, '–') => assign(done, false) => assign(count, 0) => ready
+  }
+
+  state ready {
+    login => guard(event.data.ok) => assign(name, event.data.user.name) => ready
+    rename => guard(!locked) => assign(name, event.data) => ready
+  }
+}
+```
+
+- A guard takes a function (from `use`, a `:symbol` or a named guard), or a key or a path, whose value is tested: `guard(done)` is `guard(context.done)` when no function is called `done`.
+- `!` is the one operator, on a key or a path in a guard or a view's binding: `guard(!done)`, `guard(!event.data.ok)`, `hidden={!running}`. It doesn't go on a function: name the opposite in the host instead.
+- Nothing else computes: arithmetic, comparisons, `&&` and `||`, `?:` and `??`, template strings and calls with arguments are errors that say so. Name a function in the host that does it, and use it by name. Guards in a row must all pass, so `=> guard(a) => guard(b)` is the `&&` of two guards.
+
 ## Inputs
 
 A machine can declare what it has to be given when it is created, and a machine that spawns it gives those in a block after the spawn:
@@ -82,7 +108,8 @@ machine todoList {
 ```
 
 - An input is a key of the machine's context: the spawned machine starts with `{ title, storage }` as its context, and reads and assigns them like any other key. The type, as for an event, is optional and a single name.
-- The block has one `name = value` to a line. A value is a reference, not an expression: `event.data`, `context.key`, `self` (the spawning machine), `parent` (its own parent), or a function, from `use` or a `:symbol` in `assigns`, called with `(context, event)`.
+- The block has one `name = value` to a line. A value is any of those [above](#values): a literal, a path, `self` (the spawning machine), `parent` (its own parent), or a function, from `use` or a `:symbol` in `assigns`, called with `(context, event)`.
+- An input can have a default, a literal, which it has when its creator doesn't give it: `input label(string) = 'Untitled'`, `input count = 0`. The factory starts from the defaults and puts the given context over them, so a spawn can leave the input out without a warning, and in the `.d.ts` the input is optional (`label?: string`), typed from its literal when it has no type of its own. A machine whose inputs all have defaults can be created without a `context`.
 - An imported factory or a `services` entry given to `spawn` is called with `{ context, parent }`, the inputs being the context.
 - `send(actor, event)` passes on the data of the event being handled. A third argument, a value of the same kinds, is the data instead: `send(parent, removed, self)` tells the parent which machine was removed, and `send(todo, rename, context.name)` sends a key of the context.
 - A line that starts with a `:symbol` gives the machine one of its symbols instead: `:canDelete = :canDeleteTodo` or `:log = log`. The function, one from `use` or one of the spawning machine's own symbols, is handed over as it is, not called, and goes in the option the spawned machine uses it in (`guards.canDelete`), never in its context. A symbol of its own that a machine gives away is one its creator has to supply, in the same option, even if it only passes it on. This works for a machine of the same file; for anything else, the compiler warns.
@@ -108,7 +135,7 @@ machine todoList {
 ```
 
 - `append(key, spawn(...))` adds the new machine to the list in `context[key]`, which need not exist yet. The list, like the context, is replaced and not changed.
-- `remove(key, value)` stops the machine and takes it out of the list, if it is in it; if it isn't, nothing happens. The value is `event.data` or `context.key`.
+- `remove(key, value)` stops the machine and takes it out of the list, if it is in it; if it isn't, nothing happens. The value is a path: `event.data`, `context.key`, or deeper.
 - `stop()` stops every machine in the list. A machine that reaches a final state stays in the list until it is removed.
 - `append` and `remove` are keywords where an action goes, so a state can't be called either and be a transition's target. An event still can.
 - The compiler warns about a key that `assign` spawns into and `append` adds to, and about a `send` to a key that holds a list.
@@ -147,7 +174,8 @@ const greeter = createGreeter({ context: { name: 'Ada' } }).start();
 document.body.append(greeter.dom);
 ```
 
-- `{key}` shows a key of the context as text. `attr={key}` binds an attribute to one: `value`, `checked`, `selected` and `indeterminate` are set as properties, and any other is there for `true` and other values, as written, and gone for `false`, `null` and `undefined`. A value is always a key, never an expression.
+- `{key}` shows a key of the context as text. `attr={key}` binds an attribute to one: `value`, `checked`, `selected` and `indeterminate` are set as properties, and any other is there for `true` and other values, as written, and gone for `false`, `null` and `undefined`.
+- A binding can also be a path from a key, `{user.name}` or `title={user.name}`, which changes when the key is assigned (and, for a list, when `append` or `remove` changes it: `{todos.length}`); a key or a path negated, `hidden={!running}`; or a literal, `{'text'}` or `hidden={true}`, which never changes, so it is part of the markup: text, an attribute as written, a bare attribute for `true`, and none for `false` or `null`. Nothing else: a binding never computes.
 - `on:event={name}` sends the machine the Lucy event `name`, with the DOM event as its data, on any DOM event. Calling `preventDefault` is up to an action.
 - `{key}` where the key is a list of machines with views (`append(key, spawn(x))`) shows their views, in order. `append` adds the new one's nodes at the end and `remove` takes its nodes out; nothing else is touched.
 - `view(name) { }` in a state is a part of the view, put where the machine's view has `{part(name)}` while the machine is in the state (or one of its children), and taken out when it leaves. A part is made the first time and kept.

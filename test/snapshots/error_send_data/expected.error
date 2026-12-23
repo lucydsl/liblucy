@@ -1,6 +1,6 @@
 [1m[37mtest/snapshots/error_send_data/input.lucy[0m:3:43
 
- [1m[31m𝒙[0m[31m A value is event.data, context.name, self, parent, or a function: one from use, or a :symbol.
+ [1m[31m𝒙[0m[31m A path starts at event.data or context, as in event.data.done or context.user.name.
 
 [0m[1m[37m    1[0m │ machine todoItem {
 [1m[37m    2[0m │   initial state active {

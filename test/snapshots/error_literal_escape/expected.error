@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_literal_escape/input.lucy[0m:3:27
+
+ [1m[31m𝒙[0m[31m A string's escapes are \n, \t, \\, \' and \". For anything else, put the character in the string as it is.
+
+[0m[1m[37m    1[0m │ machine notes {
+[1m[37m    2[0m │   initial state idle {
+[1m[37m    3[0m │     clear => assign(text, 'a\qb')
+                                  [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

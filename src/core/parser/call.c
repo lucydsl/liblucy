@@ -31,9 +31,13 @@ ParseStatus parser_consume_call(Parser* parser, const char* fn_name, void* expr,
       case TOKEN_INTEGER:
       case TOKEN_SYMBOL:
       case TOKEN_TIMEFRAME:
+      case TOKEN_STRING:
+      case TOKEN_NUMBER:
+      // A !, after which the handler reads what it negates.
+      case TOKEN_NOT:
       // The first word of a.b, the rest of which the handler reads.
       case TOKEN_MEMBER_EXPRESSION: {
-        identifier = parser_take_word(parser);
+        identifier = token == TOKEN_NOT ? NULL : parser_take_word(parser);
         if(parse_merge(&status, on_args(parser, expr, token, identifier, index)) == PARSE_FATAL) {
           return PARSE_FATAL;
         }
@@ -41,7 +45,9 @@ ParseStatus parser_consume_call(Parser* parser, const char* fn_name, void* expr,
       }
       default: {
         if(in_call) {
-          parser_error_back(parser, parser->token_len, "Unknown function argument.");
+          if(!parser_report_operator(parser, token, identifier)) {
+            parser_error_back(parser, parser->token_len, "Unknown function argument.");
+          }
           status = PARSE_FATAL;
           goto end;
         }

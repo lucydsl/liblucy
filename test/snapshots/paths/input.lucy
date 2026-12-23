@@ -1,0 +1,32 @@
+// Paths are references, as deep as needed: event.data.done,
+// context.user.name. `!` negates a key or a path in a guard.
+use './util.js' { isAdmin }
+
+machine profile {
+  input name
+  input email
+
+  initial state shown {}
+}
+
+machine session {
+  guard admin = isAdmin
+
+  initial state idle {
+    login => guard(event.data.ok) => assign(user, event.data.user) => assign(name, event.data.user.name) => active
+    login => guard(!event.data.ok) => assign(error, event.data.reason) => idle
+  }
+
+  state active {
+    rename => guard(!locked) => assign(name, event.data) => assign(copy, context.user.name) => active
+    lock => guard(!context.locked) => assign(locked, true) => active
+    unlock => guard(context.user.admin) => assign(locked, false) => active
+    promote => admin => guard(!context.user.profile.verified) => assign(level, context.user.profile.level) => active
+    open => assign(profile, spawn(profile) {
+      name = context.user.name
+      email = event.data.contact.email
+    })
+    report => send(parent, reported, context.user.name)
+    logout => guard(!event.data) => idle
+  }
+}

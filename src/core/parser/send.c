@@ -4,6 +4,10 @@ ParseStatus parser_consume_inline_send_args(Parser* parser, void* expr, TokenTyp
   SendExpression* send_expression = (SendExpression*)expr;
 
   // index counts the commas too.
+  if((index == 0 || index == 2) && token != TOKEN_IDENTIFIER) {
+    parser_error_back(parser, parser->token_len, "send takes an actor and the name of an event, as in send(parent, saved), and, at most, a value for the event's data.");
+    return PARSE_FATAL;
+  }
   if(index == 0) {
     send_expression->actor = arg;
   } else if(index == 2) {
@@ -15,7 +19,9 @@ ParseStatus parser_consume_inline_send_args(Parser* parser, void* expr, TokenTyp
       return PARSE_FATAL;
     }
   } else {
-    parser_error_back(parser, parser->token_len, "send takes an actor, an event and, at most, a value for the event's data.");
+    if(!parser_report_operator(parser, token, NULL)) {
+      parser_error_back(parser, parser->token_len, "send takes an actor, an event and, at most, a value for the event's data.");
+    }
     return PARSE_FATAL;
   }
 

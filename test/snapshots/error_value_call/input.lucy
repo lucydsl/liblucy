@@ -1,0 +1,7 @@
+use './host.js' { format }
+
+machine session {
+  initial state running {
+    started => assign(stateText, format(event.data))
+  }
+}

@@ -6,41 +6,33 @@
 ParseStatus parser_consume_inline_assign_args(Parser* parser, void* expr, TokenType token, const char* arg, size_t index) {
   ParseStatus status = PARSE_OK;
   AssignExpression* assign_expression = (AssignExpression*)expr;
+  const char* fn_name = assign_expression->append ? "append" : "assign";
 
+  // index counts the commas too.
   if(index == 0) {
+    if(token != TOKEN_IDENTIFIER) {
+      parser_error_backf(parser, parser->token_len, "%s takes the key it sets first, as in %s(name, value).", fn_name, fn_name);
+      return PARSE_FATAL;
+    }
     assign_expression->key = arg;
-  } else {
-    Keyword key = keyword_lookup(arg);
-    switch(key) {
-      case KEYWORD_SPAWN: {
-        if(parse_merge(&status, parser_consume_inline_spawn(parser, assign_expression)) == PARSE_FATAL) {
-          return PARSE_FATAL;
-        }
-        break;
+  } else if(index == 2) {
+    if(token == TOKEN_IDENTIFIER && keyword_lookup(arg) == KEYWORD_SPAWN) {
+      if(parse_merge(&status, parser_consume_inline_spawn(parser, assign_expression)) == PARSE_FATAL) {
+        return PARSE_FATAL;
       }
-      default: {
-        switch(token) {
-          case TOKEN_IDENTIFIER: {
-            IdentifierExpression* identifier_expression = expression_create_identifier(parser->arena);
-            identifier_expression->name = arg;
-            assign_expression->value = (Expression*)identifier_expression;
-            break;
-          }
-          case TOKEN_SYMBOL: {
-            SymbolExpression* symbol_expression = expression_create_symbol(parser->arena);
-            symbol_expression->name = arg;
-            assign_expression->value = (Expression*)symbol_expression;
-            break;
-          }
-          default: {
-            break;
-          }
-        }
-
-        // Not a keyword
-        break;
+    } else {
+      // A value: assign(done, true), assign(name, event.data.name),
+      // assign(total, :sum).
+      assign_expression->value = parser_consume_value(parser, token, arg);
+      if(assign_expression->value == NULL) {
+        return PARSE_FATAL;
       }
     }
+  } else {
+    if(!parser_report_operator(parser, token, NULL)) {
+      parser_error_backf(parser, parser->token_len, "%s takes a key and a value, as in %s(name, value).", fn_name, fn_name);
+    }
+    return PARSE_FATAL;
   }
 
   return status;

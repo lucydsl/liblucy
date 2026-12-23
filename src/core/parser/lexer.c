@@ -158,14 +158,26 @@ static char* consume_string(Parser* parser) {
   size_t start = parser->index;
   size_t len = 0;
 
-  do {
+  for(;;) {
     len++;
 
     parser_advance_column(parser);
     parser_next(parser);
 
     c = parser_char(parser);
-  } while(c != quote && c != '\n' && parser_in_bounds(parser));
+    // A backslash escapes the character after it, as in JavaScript, so
+    // 'it\'s' is one string.
+    if(c == '\\' && parser_peek(parser) != '\n' && parser_peek(parser) != '\0') {
+      len++;
+      parser_advance_column(parser);
+      parser_next(parser);
+      continue;
+    }
+    if(c == quote || c == '\n' || !parser_in_bounds(parser)) {
+      break;
+    }
+  }
+  parser->string_unclosed = c != quote;
 
   // The word is the string with its quotes, closing quote included even if
   // the string ran into the end of the line instead.
@@ -175,8 +187,38 @@ static char* consume_string(Parser* parser) {
 
   size_t end = parser->index;
   parser_set_word(parser, str, start, end);
+  parser->word_len = len + 1;
+  parser->token_len = len + 1;
 
   return str;
+}
+
+// A number that isn't only digits, -1, 2.5 or -0.25, which starts at
+// start, the cursor being on the last character read of it so far. The
+// word is the number as written.
+static void consume_number(Parser* parser, size_t start) {
+  bool fraction = false;
+  for(;;) {
+    char next = parser_peek(parser);
+    bool digit_after = parser->index + 2 < parser->source_len && timeframe_is_digit(parser->source[parser->index + 2]);
+    if(timeframe_is_digit(next) || (next == '.' && !fraction && digit_after)) {
+      fraction = fraction || next == '.';
+      parser_next(parser);
+      parser_advance_column(parser);
+      continue;
+    }
+    break;
+  }
+  size_t len = parser->index + 1 - start;
+  parser_set_word(parser, arena_strndup(parser->arena, parser->source + start, len), start, parser->index + 1);
+  parser->word_len = len;
+  parser->token_len = len;
+}
+
+// Whether a run of digits at the cursor goes on as a number's fraction.
+static bool fraction_follows(const Parser* parser) {
+  return parser_peek(parser) == '.' && parser->index + 2 < parser->source_len &&
+         timeframe_is_digit(parser->source[parser->index + 2]);
 }
 
 static void consume_identifier(Parser* parser) {
@@ -272,8 +314,24 @@ TokenType parser_next_token(Parser* parser) {
       return TOKEN_LOCAL;
     }
 
+    if(c == '-' && timeframe_is_digit(parser_peek(parser))) {
+      consume_number(parser, parser->index);
+      return TOKEN_NUMBER;
+    }
+
+    if(c == '!') {
+      parser->token_len = 1;
+      return TOKEN_NOT;
+    }
+
     if(timeframe_is_digit(c)) {
+      size_t start = parser->index;
       consume_timeframe(parser);
+      if(timeframe_is_digit(parser->word[parser->word_len - 1]) && fraction_follows(parser)) {
+        // 2.5: the digits so far are the number's first.
+        consume_number(parser, start);
+        return TOKEN_NUMBER;
+      }
       char last = parser->word[parser->word_len - 1];
       if(timeframe_is_digit(last)) {
         return TOKEN_INTEGER;

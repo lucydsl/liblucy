@@ -37,17 +37,30 @@ static void add_spawn_callee(Printer* printer, SpawnExpression* spawn, JSMachine
   }
 }
 
-// A value a spawn gives, which is a reference.
+// A path: machine.context.user?.name, event.data?.done. Each name after
+// the first may not be there, so it is read with ?., and a path that
+// isn't there is undefined.
+static void add_path(Printer* printer, const char* context, MemberExpression* member) {
+  JSBuilder* jsb = printer->jsb;
+  const char* property = ((IdentifierExpression*)member->property)->name;
+  if(strcmp(member->owner, "context") == 0) {
+    js_builder_add_format(jsb, "%s.%s", context, property);
+  } else {
+    js_builder_add_format(jsb, "event.%s", property);
+  }
+  for(PathStep* step = member->rest; step != NULL; step = step->next) {
+    js_builder_add_format(jsb, "?.%s", step->name);
+  }
+}
+
+// A value: a literal, a path, self, parent, or a function called with
+// the context and the event.
 static void add_value(Printer* printer, Expression* value) {
   JSBuilder* jsb = printer->jsb;
-  if(value->type == EXPRESSION_MEMBER) {
-    MemberExpression* member = (MemberExpression*)value;
-    const char* property = ((IdentifierExpression*)member->property)->name;
-    if(strcmp(member->owner, "context") == 0) {
-      js_builder_add_format(jsb, "%s.%s", printer_context(printer), property);
-    } else {
-      js_builder_add_format(jsb, "event.%s", property);
-    }
+  if(value->type == EXPRESSION_LITERAL) {
+    js_builder_add_str(jsb, ((LiteralExpression*)value)->text);
+  } else if(value->type == EXPRESSION_MEMBER) {
+    add_path(printer, printer_context(printer), (MemberExpression*)value);
   } else if(value->type == EXPRESSION_IDENTIFIER) {
     const char* name = ((IdentifierExpression*)value)->name;
     if(strcmp(name, "self") == 0) {
@@ -62,16 +75,41 @@ static void add_value(Printer* printer, Expression* value) {
   }
 }
 
-// Whether a value uses the event: all but context.key, self and parent.
+// Whether a value is self, or parent.
+static bool is_actor(const Expression* value, const char* name) {
+  return value->type == EXPRESSION_IDENTIFIER && strcmp(((const IdentifierExpression*)value)->name, name) == 0;
+}
+
+// Whether a value uses the event: all but literals, paths of the context,
+// self and parent.
 static bool value_takes_event(Expression* value) {
+  if(value->type == EXPRESSION_LITERAL) {
+    return false;
+  }
   if(value->type == EXPRESSION_MEMBER) {
     return strcmp(((MemberExpression*)value)->owner, "event") == 0;
   }
   if(value->type == EXPRESSION_IDENTIFIER) {
-    const char* name = ((IdentifierExpression*)value)->name;
-    return strcmp(name, "self") != 0 && strcmp(name, "parent") != 0;
+    return !is_actor(value, "self") && !is_actor(value, "parent");
   }
   return true;
+}
+
+bool printer_value_calls_out(const Expression* value) {
+  if(value->type == EXPRESSION_LITERAL || value->type == EXPRESSION_MEMBER) {
+    return false;
+  }
+  return !is_actor(value, "self") && !is_actor(value, "parent");
+}
+
+bool printer_value_reads_context(const Expression* value) {
+  if(value->type == EXPRESSION_LITERAL) {
+    return false;
+  }
+  if(value->type == EXPRESSION_MEMBER) {
+    return strcmp(((const MemberExpression*)value)->owner, "context") == 0;
+  }
+  return !is_actor(value, "self") && !is_actor(value, "parent");
 }
 
 bool printer_spawn_takes_event(SpawnExpression* spawn) {
@@ -286,6 +324,8 @@ static void print_remove(Printer* printer, RemoveExpression* remove) {
     js_builder_line(jsb, "node.remove();");
     js_builder_close(jsb, "}");
   }
+  // What else of the view shows the list, through a path of it.
+  printer_print_view_assign(printer, remove->key, 0);
   js_builder_close(jsb, "}");
 }
 
@@ -302,20 +342,7 @@ static void print_assign(Printer* printer, AssignExpression* assign) {
   if(value == NULL) {
     js_builder_add_str(jsb, "event.data");
   } else {
-    switch(value->type) {
-      case EXPRESSION_IDENTIFIER: {
-        js_builder_add_format(jsb, "%s(context, event)", printer_import_name(printer, ((IdentifierExpression*)value)->name));
-        break;
-      }
-      case EXPRESSION_SYMBOL: {
-        js_builder_add_format(jsb, "assigns.%s(context, event)", ((SymbolExpression*)value)->name);
-        break;
-      }
-      default: {
-        js_builder_add_str(jsb, "undefined");
-        break;
-      }
-    }
+    add_value(printer, value);
   }
   js_builder_add_str(jsb, ";\n");
 }
@@ -372,20 +399,7 @@ static void print_assign_alone(Printer* printer, AssignExpression* assign) {
   if(value == NULL) {
     js_builder_add_str(jsb, "event.data");
   } else {
-    switch(value->type) {
-      case EXPRESSION_IDENTIFIER: {
-        js_builder_add_format(jsb, "%s(machine.context, event)", printer_import_name(printer, ((IdentifierExpression*)value)->name));
-        break;
-      }
-      case EXPRESSION_SYMBOL: {
-        js_builder_add_format(jsb, "assigns.%s(machine.context, event)", ((SymbolExpression*)value)->name);
-        break;
-      }
-      default: {
-        js_builder_add_str(jsb, "undefined");
-        break;
-      }
-    }
+    add_value(printer, value);
   }
   js_builder_add_str(jsb, " };\n");
   // A view that shows the key shows the change, before anything after
@@ -413,12 +427,13 @@ static TransitionAction* print_assigns(Printer* printer, TransitionAction* actio
     print_assign_alone(printer, action_assign(printer, action));
     return action->next;
   }
-  // A run that only takes event data reads nothing it writes, so it is
-  // one object, inline.
+  // A run that reads nothing it writes (the event's data, literals, self
+  // and parent), so that no assign sees another, is one object, inline.
   bool data_only = true;
   TransitionAction* end = action;
   for(; end != NULL && action_assign(printer, end) != NULL; end = end->next) {
-    if(action_assign(printer, end)->value != NULL) {
+    Expression* value = action_assign(printer, end)->value;
+    if(value != NULL && (value->type == EXPRESSION_SPAWN || printer_value_reads_context(value))) {
       data_only = false;
     }
   }
@@ -426,7 +441,13 @@ static TransitionAction* print_assigns(Printer* printer, TransitionAction* actio
     js_builder_add_indent(jsb);
     js_builder_add_str(jsb, "machine.context = { ...machine.context");
     for(TransitionAction* a = action; a != end; a = a->next) {
-      js_builder_add_format(jsb, ", %s: event.data", action_assign(printer, a)->key);
+      AssignExpression* assign = action_assign(printer, a);
+      js_builder_add_format(jsb, ", %s: ", assign->key);
+      if(assign->value == NULL) {
+        js_builder_add_str(jsb, "event.data");
+      } else {
+        add_value(printer, assign->value);
+      }
     }
     js_builder_add_str(jsb, " };\n");
     for(TransitionAction* a = action; a != end; a = a->next) {
@@ -562,7 +583,7 @@ bool printer_action_takes_event(Printer* printer, TransitionAction* action) {
     if(assign->value != NULL && assign->value->type == EXPRESSION_SPAWN) {
       return printer_spawn_takes_event((SpawnExpression*)assign->value);
     }
-    return true;
+    return assign->value == NULL || value_takes_event(assign->value);
   }
   if(expression->type == EXPRESSION_SEND && ((SendExpression*)expression)->data != NULL) {
     return value_takes_event(((SendExpression*)expression)->data);
@@ -605,19 +626,56 @@ void printer_add_delay_length(Printer* printer, DelayExpression* delay) {
   }
 }
 
+// What a guard tests: the function it calls, or the path it reads.
+static Expression* guard_ref(Printer* printer, TransitionGuard* guard, bool warn) {
+  if(guard->name != NULL) {
+    AssignmentNode* binding = str_map_get(printer->bindings, guard->name);
+    if(binding == NULL) {
+      if(warn) {
+        printer_warnf(printer, LUCY_STREAM_STDOUT, "Unknown guard [%s].\n", guard->name);
+      }
+      return NULL;
+    }
+    return binding->value;
+  }
+  return guard->expression != NULL ? guard->expression->ref : NULL;
+}
+
+// The path a guard reads, or NULL for one that calls a function.
+static MemberExpression* guard_path(Printer* printer, TransitionGuard* guard) {
+  Expression* ref = guard_ref(printer, guard, false);
+  if(ref != NULL && ref->type == EXPRESSION_NOT) {
+    ref = ((NotExpression*)ref)->ref;
+  }
+  return ref != NULL && ref->type == EXPRESSION_MEMBER ? (MemberExpression*)ref : NULL;
+}
+
+bool printer_guards_take_event(Printer* printer, TransitionGuard* guard) {
+  for(; guard != NULL; guard = guard->next) {
+    MemberExpression* path = guard_path(printer, guard);
+    if(path == NULL || value_takes_event((Expression*)path)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool printer_guards_call_out(Printer* printer, TransitionGuard* guard) {
+  for(; guard != NULL; guard = guard->next) {
+    if(guard_path(printer, guard) == NULL) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void printer_add_guards(Printer* printer, TransitionGuard* guard) {
   JSBuilder* jsb = printer->jsb;
   for(; guard != NULL; guard = guard->next) {
-    Expression* ref = NULL;
-    if(guard->name != NULL) {
-      AssignmentNode* binding = str_map_get(printer->bindings, guard->name);
-      if(binding == NULL) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT, "Unknown guard [%s].\n", guard->name);
-      } else {
-        ref = binding->value;
-      }
-    } else if(guard->expression != NULL) {
-      ref = guard->expression->ref;
+    Expression* ref = guard_ref(printer, guard, true);
+    if(ref != NULL && ref->type == EXPRESSION_NOT) {
+      js_builder_add_str(jsb, "!");
+      ref = ((NotExpression*)ref)->ref;
     }
     if(ref == NULL) {
       js_builder_add_str(jsb, "true");
@@ -625,6 +683,8 @@ void printer_add_guards(Printer* printer, TransitionGuard* guard) {
       js_builder_add_format(jsb, "%s(machine.context, event)", printer_import_name(printer, ((IdentifierExpression*)ref)->name));
     } else if(ref->type == EXPRESSION_SYMBOL) {
       js_builder_add_format(jsb, "guards.%s(machine.context, event)", ((SymbolExpression*)ref)->name);
+    } else if(ref->type == EXPRESSION_MEMBER) {
+      add_path(printer, "machine.context", (MemberExpression*)ref);
     } else {
       js_builder_add_str(jsb, "true");
     }

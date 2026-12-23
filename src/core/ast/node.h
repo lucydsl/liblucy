@@ -47,7 +47,18 @@ typedef enum ExpressionType {
   EXPRESSION_SYMBOL,     // SymbolExpression
   EXPRESSION_INVOKE,     // InvokeExpression
   EXPRESSION_MEMBER,     // MemberExpression
+  EXPRESSION_LITERAL,    // LiteralExpression
+  EXPRESSION_NOT,        // NotExpression
 } ExpressionType;
+
+// LiteralExpression.kind.
+typedef enum LiteralKind {
+  LITERAL_STRING, // 'text' or "text"
+  LITERAL_NUMBER, // 0, -1, 2.5
+  LITERAL_TRUE,
+  LITERAL_FALSE,
+  LITERAL_NULL,
+} LiteralKind;
 
 // LocalNode.key: which of a state's actions a local sets.
 typedef enum LocalKind {
@@ -78,6 +89,14 @@ typedef enum ViewNodeType {
   VIEW_PART,    // {part(name)}: where a state's view(name) goes
 } ViewNodeType;
 
+// The rest of a path after its first name: the .name of {user.name},
+// or the .data.done of event.data.done. Each is a property of the one
+// before it.
+typedef struct PathStep {
+  const char* name;
+  struct PathStep* next;
+} PathStep;
+
 // An attribute of an element: `name="value"`, `name`, one bound to a key
 // of the context, `value={name}`, or an event, `on:submit={add}`, which
 // sends the Lucy event when the DOM event fires.
@@ -85,8 +104,12 @@ typedef struct ViewAttribute {
   const char* name;
   // The value as written, quotes included, or NULL for none.
   const char* value;
-  // For name={key}, the key.
+  // For name={key}, the key. For a path, name={user.name}, the key it
+  // starts from, and the rest of it in path.
   const char* key;
+  struct PathStep* path;
+  // name={!key}: the key's value negated.
+  bool negate;
   // For on:name={event}, the DOM event's name and the Lucy event's.
   const char* dom_event;
   const char* event;
@@ -95,8 +118,13 @@ typedef struct ViewAttribute {
 
 typedef struct ViewNode {
   ViewNodeType type;
-  // The tag of an element, the key of a value, the name of a part.
+  // The tag of an element, the key of a value, the name of a part. For a
+  // value that is a path, {user.name}, the key it starts from, the rest
+  // of it being in path.
   const char* name;
+  struct PathStep* path;
+  // {!key}: the key's value negated.
+  bool negate;
   // The text of a text node. For a key shown in a state's part, the
   // printer keeps the name of its text node's variable here.
   const char* text;
@@ -207,6 +235,9 @@ typedef struct InputNode {
   const char* name;
   // The type of the value, or NULL when none is given.
   const char* type;
+  // `input count = 0`: the value it has when its creator doesn't give
+  // one, a literal. NULL for an input without a default.
+  struct LiteralExpression* fallback;
 } InputNode;
 
 typedef struct InvokeNode {
@@ -308,11 +339,37 @@ typedef struct InvokeExpression {
   Expression* ref;
 } InvokeExpression;
 
+// A path: event.data, context.key, or deeper, event.data.done or
+// context.user.name. owner is event or context, and property the first
+// name after it; rest is the names after that, or NULL.
+//
+// As a target, a.b names a nested state, and is only ever two names.
 typedef struct MemberExpression {
   Expression expression;
   const char* owner;
   Expression* property;
+  PathStep* rest;
 } MemberExpression;
+
+// A value as it is: a string, a number, true, false or null.
+typedef struct LiteralExpression {
+  Expression expression;
+  LiteralKind kind;
+  // The literal as written, which is how JavaScript writes it too: a
+  // string with its quotes (a string's escapes are JavaScript's), a
+  // number's digits.
+  const char* text;
+  // A string's value, its escapes undone, without the quotes. NULL for
+  // the others.
+  const char* string;
+} LiteralExpression;
+
+// !ref, in a guard: the value of a path negated. ref is a
+// MemberExpression; guard(!done) is guard(!context.done).
+typedef struct NotExpression {
+  Expression expression;
+  Expression* ref;
+} NotExpression;
 
 typedef struct AssignmentNode {
   Node node;
@@ -350,6 +407,8 @@ SendExpression* expression_create_send(Arena*);
 RemoveExpression* expression_create_remove(Arena*);
 InvokeExpression* expression_create_invoke(Arena*);
 MemberExpression* expression_create_member(Arena*);
+LiteralExpression* expression_create_literal(Arena*, LiteralKind);
+NotExpression* expression_create_not(Arena*);
 LocalNode* node_create_local(Arena*);
 
 TransitionAction* node_create_transition_action(Arena*);

@@ -1,0 +1,5 @@
+machine counter {
+  initial state idle {
+    inc => assign(count, count + 1) => idle
+  }
+}

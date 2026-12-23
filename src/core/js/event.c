@@ -37,6 +37,7 @@ void printer_build_inputs(Printer* printer, JSMachine* machine) {
     JSInput* input = ARENA_NEW(printer->arena, JSInput);
     input->name = input_node->name;
     input->type = input_node->type;
+    input->fallback = input_node->fallback;
     if(input->type != NULL) {
       str_set_add(&printer->type_names, input->type);
     }

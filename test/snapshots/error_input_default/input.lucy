@@ -1,0 +1,8 @@
+machine timer {
+  input label(string) = context.title
+  input seconds = 007
+  input count = count + 1
+  input name = 'ok' + 'not'
+
+  initial state idle {}
+}

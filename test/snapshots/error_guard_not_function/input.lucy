@@ -1,0 +1,9 @@
+use './util' { isValidCard }
+
+machine checkout {
+  initial state idle {
+    next => guard(!isValidCard) => error
+  }
+
+  final state error {}
+}
