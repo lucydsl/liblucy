@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_value_and/input.lucy[0m:3:25
+
+ [1m[31m𝒙[0m[31m Lucy names values but never computes them: there is no &&. Guards in a row must all pass, as in => guard(a) => guard(b); for anything else, name a function in the host.
+
+[0m[1m[37m    1[0m │ machine form {
+[1m[37m    2[0m │   initial state editing {
+[1m[37m    3[0m │     save => guard(valid && dirty) => saving
+                                [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ 
+
+
+Compilation failed!

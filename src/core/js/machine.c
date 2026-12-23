@@ -151,6 +151,26 @@ static void print_run(Printer* printer, JSMachine* machine) {
   js_builder_close(jsb, "}");
 }
 
+// The defaults of its inputs, which the context it is given replaces.
+static void print_input_defaults(Printer* printer, JSMachine* machine) {
+  bool any = false;
+  for(JSInput* input = machine->inputs; input != NULL; input = input->next) {
+    any = any || input->fallback != NULL;
+  }
+  if(!any) {
+    return;
+  }
+  JSBuilder* jsb = printer->jsb;
+  js_builder_add_indent(jsb);
+  js_builder_add_str(jsb, "context = { ");
+  for(JSInput* input = machine->inputs; input != NULL; input = input->next) {
+    if(input->fallback != NULL) {
+      js_builder_add_format(jsb, "%s: %s, ", input->name, input->fallback->text);
+    }
+  }
+  js_builder_add_str(jsb, "...context };\n");
+}
+
 void printer_print_machine(Printer* printer, JSMachine* machine) {
   JSBuilder* jsb = printer->jsb;
   printer->machine = machine;
@@ -167,6 +187,7 @@ void printer_print_machine(Printer* printer, JSMachine* machine) {
   js_builder_add_format(jsb, ")%s {\n", printer_any(printer));
   jsb->depth++;
 
+  print_input_defaults(printer, machine);
   printer_print_view_setup(printer, machine);
   js_builder_line(jsb, "const listeners = new Set%s();", printer->ts ? "<(machine: any) => void>" : "");
   if(machine->queued) {

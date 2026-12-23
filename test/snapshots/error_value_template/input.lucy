@@ -1,0 +1,5 @@
+machine session {
+  initial state running {
+    started => assign(stateText, `'${event.data.state}'`)
+  }
+}

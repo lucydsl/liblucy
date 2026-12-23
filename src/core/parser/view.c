@@ -134,15 +134,201 @@ static const char* clean_text(Parser* parser, const char* raw, size_t length) {
   return result;
 }
 
-// {key} or {part(name)}, from after the {.
-static ParseStatus consume_value(Parser* parser, ViewNode** out) {
+// What a binding in braces is: a key, a path from one, a key negated,
+// or a literal, which never changes.
+typedef struct Binding {
+  // The key, or NULL for a literal.
+  const char* key;
+  PathStep* path;
+  bool negate;
+  LiteralExpression* literal;
+} Binding;
+
+static bool is_digit(char c) {
+  return c >= '0' && c <= '9';
+}
+
+// A string in a binding, from its opening quote, which is next.
+static LiteralExpression* consume_string(Parser* parser) {
+  size_t start = parser->index + 1;
+  char quote = take(parser);
+  while(!at_end(parser) && peek(parser) != quote && peek(parser) != '\n') {
+    if(take(parser) == '\\' && !at_end(parser) && peek(parser) != '\n') {
+      take(parser);
+    }
+  }
+  if(at_end(parser) || peek(parser) != quote) {
+    parser_error_back(parser, 0, "This string has no closing quote. A string ends on the line it starts on.");
+    return NULL;
+  }
+  take(parser);
+  const char* text = arena_strndup(parser->arena, parser->source + start, parser->index + 1 - start);
+  const char* value = parser_string_value(parser, text, parser->index + 1 - start);
+  if(value == NULL) {
+    return NULL;
+  }
+  LiteralExpression* literal = expression_create_literal(parser->arena, LITERAL_STRING);
+  literal->text = text;
+  literal->string = value;
+  return literal;
+}
+
+// A number in a binding, from its first character, a - or a digit.
+static LiteralExpression* consume_number(Parser* parser) {
+  size_t start = parser->index + 1;
+  take(parser);
+  bool fraction = false;
+  while(!at_end(parser)) {
+    char c = peek(parser);
+    if(is_digit(c)) {
+      take(parser);
+    } else if(c == '.' && !fraction && parser->index + 2 < parser->source_len && is_digit(parser->source[parser->index + 2])) {
+      fraction = true;
+      take(parser);
+    } else {
+      break;
+    }
+  }
+  const char* text = arena_strndup(parser->arena, parser->source + start, parser->index + 1 - start);
+  if(!is_digit(text[text[0] == '-' ? 1 : 0])) {
+    parser_report_operator_char(parser, '-', 0);
+    return NULL;
+  }
+  if(!parser_number_is_valid(text)) {
+    parser_error_back(parser, 0, "A number has no leading zeros: write 7, not 07.");
+    return NULL;
+  }
+  LiteralExpression* literal = expression_create_literal(parser->arena, LITERAL_NUMBER);
+  literal->text = text;
+  return literal;
+}
+
+// The end of a binding, its }, which is read. Anything else is an error,
+// which says why when it is an operator.
+static ParseStatus consume_binding_end(Parser* parser, const char* help) {
   skip_space(parser);
-  const char* name = take_while(parser, is_identifier_char);
-  if(name[0] == '\0') {
-    parser_error(parser, "Expected a key of the context, as in {name}, or a part, as in {part(name)}.");
+  if(peek(parser) == '}') {
+    take(parser);
+    return PARSE_OK;
+  }
+  if(at_end(parser)) {
+    parser_error_back(parser, 0, help);
     return PARSE_FATAL;
   }
-  ViewNode* node;
+  char c = take(parser);
+  if(c == '(') {
+    parser_error_back(parser, 0,
+      "Lucy names values but never computes them: a view shows keys, and calls nothing. Name a function in the host, and assign what it returns to a key.");
+  } else if(c == '!' || c == '=') {
+    parser_report_operator_char(parser, '<', 0);
+  } else if(!parser_report_operator_char(parser, c, 0)) {
+    parser_error_back(parser, 0, help);
+  }
+  return PARSE_FATAL;
+}
+
+// What is in braces, from after the {, up to the } that ends it, which is
+// read too: a key, a path, !key or !path, or a literal. help is the error
+// for anything else.
+static ParseStatus consume_binding(Parser* parser, Binding* binding, const char* help) {
+  skip_space(parser);
+  char c = peek(parser);
+  if(c == '\'' || c == '"' || c == '-' || is_digit(c)) {
+    binding->literal = c == '\'' || c == '"' ? consume_string(parser) : consume_number(parser);
+    if(binding->literal == NULL) {
+      return PARSE_FATAL;
+    }
+    return consume_binding_end(parser, help);
+  }
+  if(c == '!') {
+    take(parser);
+    skip_space(parser);
+    binding->negate = true;
+  }
+  const char* name = take_while(parser, is_identifier_char);
+  if(name[0] == '\0' || is_digit(name[0])) {
+    if(binding->negate) {
+      parser_error_back(parser, 0, "! goes on a key or a path, as in hidden={!done}.");
+    } else if(at_end(parser) || !parser_report_operator_char(parser, peek(parser), 0)) {
+      parser_error_back(parser, 0, help);
+    }
+    return PARSE_FATAL;
+  }
+  LiteralExpression* literal = parser_keyword_literal(parser, name);
+  if(literal != NULL) {
+    if(binding->negate) {
+      parser_error_back(parser, 0, "! goes on a key or a path, not on a literal: write the value you mean.");
+      return PARSE_FATAL;
+    }
+    binding->literal = literal;
+    return consume_binding_end(parser, help);
+  }
+  if(strcmp(name, "context") == 0 && peek(parser) == '.') {
+    parser_error_back(parser, 0, "A view names a key as it is, as in {name}, not {context.name}.");
+    return PARSE_FATAL;
+  }
+  if(strcmp(name, "event") == 0 && peek(parser) == '.') {
+    parser_error_back(parser, 0, "A view shows the context, which has no event in it. Assign what the event carries to a key, and show the key.");
+    return PARSE_FATAL;
+  }
+  binding->key = name;
+  PathStep** tail = &binding->path;
+  while(peek(parser) == '.') {
+    take(parser);
+    const char* step_name = take_while(parser, is_identifier_char);
+    if(step_name[0] == '\0' || is_digit(step_name[0])) {
+      parser_error_back(parser, 0, "Expected a name after the dot. A path is names, as in {user.name}.");
+      return PARSE_FATAL;
+    }
+    PathStep* step = ARENA_NEW(parser->arena, PathStep);
+    step->name = step_name;
+    *tail = step;
+    tail = &step->next;
+  }
+  return consume_binding_end(parser, help);
+}
+
+// Characters as HTML text, or, with attribute, as an attribute's value in
+// double quotes.
+static void add_escaped(StrBuilder* sb, const char* text, bool attribute) {
+  for(const char* c = text; *c != '\0'; c++) {
+    switch(*c) {
+      case '&': str_builder_add_str(sb, "&amp;"); break;
+      case '<': str_builder_add_str(sb, "&lt;"); break;
+      case '>': str_builder_add_str(sb, "&gt;"); break;
+      case '"': str_builder_add_str(sb, attribute ? "&quot;" : "\""); break;
+      // A line break, from a string's \n, as the markup is one line of
+      // JavaScript.
+      case '\n': str_builder_add_str(sb, "&#10;"); break;
+      default: str_builder_add_char(sb, *c); break;
+    }
+  }
+}
+
+// A literal as it shows: a string's value, a number as written, true and
+// false as words. NULL for null, which shows nothing.
+static const char* literal_shown(const LiteralExpression* literal) {
+  switch(literal->kind) {
+    case LITERAL_STRING:
+      return literal->string;
+    case LITERAL_NULL:
+      return NULL;
+    case LITERAL_NUMBER:
+    case LITERAL_TRUE:
+    case LITERAL_FALSE:
+      break;
+  }
+  return literal->text;
+}
+
+// {key}, {user.name}, {!done}, {part(name)}, or a literal, which is text
+// like any other: from after the {.
+static ParseStatus consume_value(Parser* parser, ViewNode** out) {
+  static const char* const help =
+    "Expected a key of the context, as in {name}, a path, as in {user.name}, a literal, as in {'text'}, or a part, as in {part(name)}.";
+  skip_space(parser);
+  size_t mark = parser->index;
+  const char* name = take_while(parser, is_identifier_char);
   if(strcmp(name, "part") == 0 && peek(parser) == '(') {
     take(parser);
     skip_space(parser);
@@ -153,18 +339,39 @@ static ParseStatus consume_value(Parser* parser, ViewNode** out) {
       return PARSE_FATAL;
     }
     take(parser);
-    node = new_node(parser, VIEW_PART);
+    ViewNode* node = new_node(parser, VIEW_PART);
     node->name = part;
-  } else {
-    node = new_node(parser, VIEW_VALUE);
-    node->name = name;
+    if(consume_binding_end(parser, "Expected a } after the part.") == PARSE_FATAL) {
+      return PARSE_FATAL;
+    }
+    *out = node;
+    return PARSE_OK;
   }
-  skip_space(parser);
-  if(peek(parser) != '}') {
-    parser_error(parser, "Expected a } here. A view shows a key of the context as it is, as in {name}: there are no expressions.");
+  // Read it again as a binding.
+  parser_rewind(parser, parser->index - mark);
+  Binding binding = { 0 };
+  if(consume_binding(parser, &binding, help) == PARSE_FATAL) {
     return PARSE_FATAL;
   }
-  take(parser);
+  if(binding.literal != NULL) {
+    // Constant, so it is text of the markup.
+    const char* shown = literal_shown(binding.literal);
+    if(shown == NULL || shown[0] == '\0') {
+      *out = NULL;
+      return PARSE_OK;
+    }
+    StrBuilder* sb = str_builder_create();
+    add_escaped(sb, shown, false);
+    ViewNode* node = new_node(parser, VIEW_TEXT);
+    node->text = arena_strdup(parser->arena, str_builder_peek(sb));
+    str_builder_destroy(sb);
+    *out = node;
+    return PARSE_OK;
+  }
+  ViewNode* node = new_node(parser, VIEW_VALUE);
+  node->name = binding.key;
+  node->path = binding.path;
+  node->negate = binding.negate;
   *out = node;
   return PARSE_OK;
 }
@@ -217,18 +424,47 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
       char quote = peek(parser);
       if(quote == '{') {
         take(parser);
-        skip_space(parser);
-        const char* value = take_while(parser, is_identifier_char);
-        skip_space(parser);
-        if(value[0] == '\0' || peek(parser) != '}') {
-          parser_error(parser, event ? "An event attribute sends a Lucy event, as in on:click={remove}." : "An attribute shows a key of the context as it is, as in value={name}: there are no expressions.");
-          return PARSE_FATAL;
-        }
-        take(parser);
         if(event) {
+          skip_space(parser);
+          const char* value = take_while(parser, is_identifier_char);
+          skip_space(parser);
+          if(value[0] == '\0' || peek(parser) != '}') {
+            parser_error(parser, "An event attribute sends a Lucy event, as in on:click={remove}.");
+            return PARSE_FATAL;
+          }
+          take(parser);
           attribute->event = value;
         } else {
-          attribute->key = value;
+          Binding binding = { 0 };
+          if(consume_binding(parser, &binding,
+               "An attribute shows a key of the context, as in value={name}, a path, as in title={user.name}, or a literal, as in hidden={true}.") == PARSE_FATAL) {
+            return PARSE_FATAL;
+          }
+          if(binding.literal != NULL) {
+            // Constant, so it is an attribute of the markup: there for
+            // true and as written for a string or a number, and left out
+            // for false and null.
+            if(strcmp(name, "indeterminate") == 0) {
+              parser_error_back(parser, 0, "HTML has no indeterminate attribute, so it can't be a literal: bind it to a key, which sets the property.");
+              return PARSE_FATAL;
+            }
+            LiteralKind kind = binding.literal->kind;
+            if(kind == LITERAL_FALSE || kind == LITERAL_NULL) {
+              continue;
+            }
+            if(kind != LITERAL_TRUE) {
+              StrBuilder* sb = str_builder_create();
+              str_builder_add_char(sb, '"');
+              add_escaped(sb, literal_shown(binding.literal), true);
+              str_builder_add_char(sb, '"');
+              attribute->value = arena_strdup(parser->arena, str_builder_peek(sb));
+              str_builder_destroy(sb);
+            }
+          } else {
+            attribute->key = binding.key;
+            attribute->path = binding.path;
+            attribute->negate = binding.negate;
+          }
         }
       } else if(quote == '"' || quote == '\'') {
         if(event) {
@@ -260,6 +496,15 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
 }
 
 static ParseStatus consume_nodes(Parser* parser, const char* closing, ViewNode** out);
+
+static const char* concat(Parser* parser, const char* a, const char* b) {
+  size_t a_len = strlen(a);
+  size_t b_len = strlen(b);
+  char* joined = arena_alloc(parser->arena, a_len + b_len + 1);
+  memcpy(joined, a, a_len);
+  memcpy(joined + a_len, b, b_len + 1);
+  return joined;
+}
 
 // <!-- ... -->, from after the <!--.
 static ParseStatus skip_comment(Parser* parser) {
@@ -303,6 +548,7 @@ static ParseStatus consume_element(Parser* parser, ViewNode** out) {
 // to the } that ends the view, which is read too.
 static ParseStatus consume_nodes(Parser* parser, const char* closing, ViewNode** out) {
   ViewNode** tail = out;
+  ViewNode* last = NULL;
   for(;;) {
     if(at_end(parser)) {
       if(closing != NULL) {
@@ -361,6 +607,10 @@ static ParseStatus consume_nodes(Parser* parser, const char* closing, ViewNode**
       if(consume_value(parser, &node) == PARSE_FATAL) {
         return PARSE_FATAL;
       }
+      if(node == NULL) {
+        // A literal that shows nothing.
+        continue;
+      }
     } else {
       size_t start = parser->index + 1;
       while(!at_end(parser) && peek(parser) != '<' && peek(parser) != '{' && peek(parser) != '}') {
@@ -373,8 +623,15 @@ static ParseStatus consume_nodes(Parser* parser, const char* closing, ViewNode**
       node = new_node(parser, VIEW_TEXT);
       node->text = text;
     }
+    if(node->type == VIEW_TEXT && last != NULL && last->type == VIEW_TEXT) {
+      // Text next to text, as a literal or a comment can leave it, is one
+      // text node in the DOM, so it is one here.
+      last->text = concat(parser, last->text, node->text);
+      continue;
+    }
     *tail = node;
     tail = &node->next;
+    last = node;
   }
 }
 

@@ -55,3 +55,13 @@ InvokeExpression* expression_create_invoke(Arena* arena) {
 MemberExpression* expression_create_member(Arena* arena) {
   return (MemberExpression*)create_expression(arena, EXPRESSION_MEMBER, sizeof(MemberExpression));
 }
+
+LiteralExpression* expression_create_literal(Arena* arena, LiteralKind kind) {
+  LiteralExpression* literal = (LiteralExpression*)create_expression(arena, EXPRESSION_LITERAL, sizeof(LiteralExpression));
+  literal->kind = kind;
+  return literal;
+}
+
+NotExpression* expression_create_not(Arena* arena) {
+  return (NotExpression*)create_expression(arena, EXPRESSION_NOT, sizeof(NotExpression));
+}

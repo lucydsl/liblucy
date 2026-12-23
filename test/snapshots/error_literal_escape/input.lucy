@@ -1,0 +1,5 @@
+machine notes {
+  initial state idle {
+    clear => assign(text, 'a\qb')
+  }
+}

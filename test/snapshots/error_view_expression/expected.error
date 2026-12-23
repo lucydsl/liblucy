@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_view_expression/input.lucy[0m:5:16
+
+ [1m[31m𝒙[0m[31m Lucy names values but never computes them: there is no arithmetic. Name a function in the host that computes it, from use, as in assign(count, nextCount).
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <p>{count + 1}</p>
+                       [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

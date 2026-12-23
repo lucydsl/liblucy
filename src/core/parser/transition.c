@@ -81,9 +81,11 @@ static void append_transition(TransitionNode** list, TransitionNode* transition_
 }
 
 static ParseStatus consume_on_args(Parser* parser, void* expr, TokenType token, const char* arg, size_t index) {
-  (void)parser;
-  (void)token;
   (void)index;
+  if(token != TOKEN_IDENTIFIER) {
+    parser_error_back(parser, parser->token_len, "on takes the name of an event, as in on(delay).");
+    return PARSE_FATAL;
+  }
   OnExpression* on_expression = (OnExpression*)expr;
   on_expression->name = arg;
   return PARSE_OK;

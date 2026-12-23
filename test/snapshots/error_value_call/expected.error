@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_value_call/input.lucy[0m:5:40
+
+ [1m[31m𝒙[0m[31m Lucy names values but never computes them: functions are named, not called. Write format, and it is called with the context and the event; for more than that, name a function in the host that does it.
+
+[0m[1m[37m    3[0m │ machine session {
+[1m[37m    4[0m │   initial state running {
+[1m[37m    5[0m │     started => assign(stateText, format(event.data))
+                                               [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

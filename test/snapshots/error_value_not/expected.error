@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_value_not/input.lucy[0m:3:32
+
+ [1m[31m𝒙[0m[31m ! goes only where a value is tested or shown: in a guard, as in guard(!context.done), or in a view, as in hidden={!done}. Store the value itself, and negate it there.
+
+[0m[1m[37m    1[0m │ machine session {
+[1m[37m    2[0m │   initial state running {
+[1m[37m    3[0m │     started => assign(notDone, !event.data.done)
+                                       [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

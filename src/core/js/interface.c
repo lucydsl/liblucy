@@ -110,6 +110,9 @@ static void collect_actions(Build* build, TransitionAction* action, const char* 
         add_event_data(build, assign->key, event);
       } else if(assign->value->type == EXPRESSION_SYMBOL) {
         bag_add(build, &build->interface->assigns, ((SymbolExpression*)assign->value)->name, assign->key, event);
+      } else if(assign->value->type == EXPRESSION_IDENTIFIER &&
+                strcmp(((IdentifierExpression*)assign->value)->name, "parent") == 0) {
+        build->interface->takes_parent = true;
       } else if(assign->value->type == EXPRESSION_SPAWN) {
         SpawnExpression* spawn = (SpawnExpression*)assign->value;
         Expression* target = spawn->target;
@@ -401,7 +404,7 @@ static void check_inputs(Printer* printer, JSState* state, const char* what, Spa
         given = true;
       }
     }
-    if(!given) {
+    if(!given && input->fallback == NULL) {
       printer_warn_state(printer, state,
         "%s in state [%s] doesn't give machine [%s] its input [%s].\n",
         what, state->path, child->name, input->name);

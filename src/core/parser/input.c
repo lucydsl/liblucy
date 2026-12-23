@@ -4,7 +4,9 @@
 
 /*
  * `input name` declares a key of the context that whoever creates the
- * machine has to supply, and `input name(Type)` one with a type. A machine
+ * machine has to supply, and `input name(Type)` one with a type. Either
+ * can have a default, a literal, after an =: `input count = 0`, which
+ * the key has when its creator doesn't give it. A machine
  * that spawns it gives the inputs in a block after the spawn; anything
  * else passes them in the context option. The type is a single name, as
  * an event's is. The declarations change nothing in the machine's own
@@ -83,11 +85,34 @@ ParseStatus parser_consume_input(Parser* parser) {
     token = parser_next_token(parser);
   }
 
+  LiteralExpression* fallback = NULL;
+  if(token == TOKEN_ASSIGNMENT) {
+    token = parser_next_token(parser);
+    const char* word = token == TOKEN_STRING || token == TOKEN_INTEGER || token == TOKEN_NUMBER || token == TOKEN_IDENTIFIER ? parser_take_word(parser) : NULL;
+    size_t errors = parser->diagnostics->count;
+    fallback = word != NULL ? parser_consume_literal(parser, token, word) : NULL;
+    if(fallback == NULL) {
+      if(parser->diagnostics->count == errors && !parser_report_operator(parser, token, NULL)) {
+        parser_error_backf(parser, parser->token_len,
+          "An input's default is a literal: a string, a number, true, false or null, as in input count = 0. A value from elsewhere is given where the machine is spawned.");
+      }
+      skip_declaration(parser, token);
+      return PARSE_ERROR;
+    }
+    token = parser_next_token(parser);
+  }
+
   if(token == TOKEN_END_BLOCK) {
     parser_rewind(parser, parser->token_len);
   } else if(token != TOKEN_EOL && token != TOKEN_EOF) {
-    parser_error_backf(parser, parser->token_len,
-      "Expected the end of the line after an input. Its type goes in parentheses, as in input %s(Type).", name);
+    if(fallback != NULL) {
+      if(!parser_report_operator(parser, token, NULL)) {
+        parser_error_backf(parser, parser->token_len, "Expected the end of the line after the default of input %s.", name);
+      }
+    } else {
+      parser_error_backf(parser, parser->token_len,
+        "Expected the end of the line after an input. Its type goes in parentheses, as in input %s(Type), and a default after an =, as in input %s = 0.", name, name);
+    }
     skip_declaration(parser, token);
     return PARSE_ERROR;
   }
@@ -96,6 +121,7 @@ ParseStatus parser_consume_input(Parser* parser) {
     InputNode* input_node = node_create_input(parser->arena);
     input_node->name = name;
     input_node->type = type;
+    input_node->fallback = fallback;
     node_append_child(parser->node, (Node*)input_node);
   }
   return status;

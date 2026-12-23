@@ -82,6 +82,33 @@ static bool is_property(const char* name) {
          strcmp(name, "indeterminate") == 0;
 }
 
+// Whether a value of the view shows a list of machines: a key that
+// append adds to, as it is.
+static bool shows_list(StrSet* lists, const ViewNode* node) {
+  return node->path == NULL && !node->negate && str_set_contains(lists, node->name);
+}
+
+// What a binding reads, as JavaScript: context.key, context.user?.name,
+// !context.done. Each name after the key may not be there, so it is
+// read with ?.
+static const char* binding_value(Printer* printer, const char* context, const char* key, const PathStep* path, bool negate) {
+  StrBuilder* sb = str_builder_create();
+  str_builder_add_format(sb, "%s%s.%s", negate ? "!" : "", context, key);
+  for(; path != NULL; path = path->next) {
+    str_builder_add_format(sb, "?.%s", path->name);
+  }
+  const char* value = arena_strdup(printer->arena, str_builder_peek(sb));
+  str_builder_destroy(sb);
+  return value;
+}
+
+// The same as text: nothing for null and undefined. A negated value is
+// always a boolean.
+static const char* binding_text(Printer* printer, const char* context, const char* key, const PathStep* path, bool negate) {
+  const char* value = binding_value(printer, context, key, path, negate);
+  return negate ? value : printer_concat(printer, value, " ?? ''");
+}
+
 // Note whether any attribute bound to a key is set with the attr helper.
 static void find_bound_attributes(Printer* printer, ViewNode* node) {
   for(; node != NULL; node = node->next) {
@@ -396,7 +423,7 @@ static const char* node_var_base(Walk* walk, ViewNode* node) {
     case VIEW_ELEMENT:
       return tag_name(printer, node->name);
     case VIEW_VALUE:
-      return printer_concat(printer, node->name, str_set_contains(walk->lists, node->name) ? "End" : "Marker");
+      return printer_concat(printer, node->name, shows_list(walk->lists, node) ? "End" : "Marker");
     case VIEW_PART:
       return printer_concat(printer, node->name, "Slot");
     case VIEW_TEXT:
@@ -447,9 +474,11 @@ static void print_walk(Walk* walk, const char* parent, ViewNode* children) {
 
 // Note that var, a text node or, with attribute, an element, shows key,
 // so that an assign of the key changes it.
-static void add_binding(Walk* walk, const char* key, const char* var, const char* attribute) {
+static void add_binding(Walk* walk, const char* key, PathStep* path, bool negate, const char* var, const char* attribute) {
   JSViewText* entry = ARENA_NEW(walk->printer->arena, JSViewText);
   entry->key = key;
+  entry->path = path;
+  entry->negate = negate;
   entry->var = var;
   entry->attribute = attribute;
   entry->in_part = walk->in_part;
@@ -461,10 +490,11 @@ static void add_binding(Walk* walk, const char* key, const char* var, const char
   *tail = entry;
 }
 
-// Name the text node that shows key, which an assign of it changes.
-static const char* add_text(Walk* walk, const char* key) {
-  const char* text = view_name(walk->printer, walk->view, printer_concat(walk->printer, key, "Text"));
-  add_binding(walk, key, text, NULL);
+// Name the text node that shows a value, which an assign of its key
+// changes.
+static const char* add_text(Walk* walk, ViewNode* node) {
+  const char* text = view_name(walk->printer, walk->view, printer_concat(walk->printer, node->name, "Text"));
+  add_binding(walk, node->name, node->path, node->negate, text, NULL);
   return text;
 }
 
@@ -484,9 +514,9 @@ static bool has_assigned_attribute(Walk* walk, ViewNode* node) {
 // name is kept in its node's text.
 static void declare_part_texts(Walk* walk, ViewNode* node) {
   for(; node != NULL; node = node->next) {
-    if(node->type == VIEW_VALUE && !str_set_contains(walk->lists, node->name) &&
+    if(node->type == VIEW_VALUE && !shows_list(walk->lists, node) &&
        str_set_contains(walk->assigned, node->name)) {
-      node->text = add_text(walk, node->name);
+      node->text = add_text(walk, node);
       js_builder_line(walk->printer->jsb, "let %s;", node->text);
     } else if(node->type == VIEW_ELEMENT && has_assigned_attribute(walk, node)) {
       node->var = view_name(walk->printer, walk->view, tag_name(walk->printer, node->name));
@@ -503,13 +533,13 @@ static const char* context_of(Walk* walk) {
 }
 
 // Set the attribute of element bound to a key to value, a JavaScript
-// expression, on the current line.
-static void print_set(Printer* printer, const char* element, const char* attribute, const char* value) {
+// expression, on the current line. A negated value is already a boolean.
+static void print_set(Printer* printer, const char* element, const char* attribute, const char* value, bool negated) {
   JSBuilder* jsb = printer->jsb;
   if(strcmp(attribute, "value") == 0) {
-    js_builder_line(jsb, "%s.value = %s ?? '';", element, value);
+    js_builder_line(jsb, negated ? "%s.value = %s;" : "%s.value = %s ?? '';", element, value);
   } else if(is_property(attribute)) {
-    js_builder_line(jsb, "%s.%s = !!%s;", element, attribute, value);
+    js_builder_line(jsb, negated ? "%s.%s = %s;" : "%s.%s = !!%s;", element, attribute, value);
   } else {
     js_builder_line(jsb, "%s(%s, '%s', %s);", printer->attr, element, attribute, value);
   }
@@ -529,10 +559,10 @@ static void print_wiring(Walk* walk, ViewNode* node) {
               node->var, attribute->dom_event, attribute->event);
           } else if(attribute->key != NULL) {
             if(str_set_contains(walk->assigned, attribute->key)) {
-              add_binding(walk, attribute->key, node->var, attribute->name);
+              add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
             }
             print_set(printer, node->var, attribute->name,
-              printer_concat(printer, printer_concat(printer, context_of(walk), "."), attribute->key));
+              binding_value(printer, context_of(walk), attribute->key, attribute->path, attribute->negate), attribute->negate);
           }
         }
         print_wiring(walk, node->child);
@@ -540,7 +570,8 @@ static void print_wiring(Walk* walk, ViewNode* node) {
       }
       case VIEW_VALUE: {
         const char* key = node->name;
-        if(str_set_contains(walk->lists, key)) {
+        const char* shown = binding_text(printer, context_of(walk), key, node->path, node->negate);
+        if(shows_list(walk->lists, node)) {
           if(walk->in_part) {
             printer_warnf(printer, LUCY_STREAM_STDOUT, "A part of a view can't show the list [%s] yet.\n", key);
             break;
@@ -552,12 +583,13 @@ static void print_wiring(Walk* walk, ViewNode* node) {
         } else if(str_set_contains(walk->assigned, key)) {
           // Assigned, so its text node is kept, to change. A part's was
           // declared, and named, before the function that makes the part.
-          const char* text = walk->in_part ? node->text : add_text(walk, key);
-          js_builder_line(jsb, "%s%s = document.createTextNode(%s.%s ?? '');", walk->in_part ? "" : "const ", text, context_of(walk), key);
+          const char* text = walk->in_part ? node->text : add_text(walk, node);
+          js_builder_line(jsb, "%s%s = document.createTextNode(%s);", walk->in_part ? "" : "const ", text,
+            node->negate ? printer_concat(printer, printer_concat(printer, "String(", shown), ")") : shown);
           js_builder_line(jsb, "%s.replaceWith(%s);", node->var, text);
         } else {
           // Nothing assigns it, so its text is put in once.
-          js_builder_line(jsb, "%s.replaceWith(%s.%s ?? '');", node->var, context_of(walk), key);
+          js_builder_line(jsb, node->negate ? "%s.replaceWith(String(%s));" : "%s.replaceWith(%s);", node->var, shown);
         }
         break;
       }
@@ -609,7 +641,6 @@ static void collect_lists(Printer* printer, JSState* state, StrSet* lists) {
   }
 }
 
-
 /*
  * Hydration on the DOM. A machine that adopts takes the nodes the server
  * rendered, in its hydrate option, and finds what changes in them the way
@@ -621,10 +652,9 @@ static void collect_lists(Printer* printer, JSState* state, StrSet* lists) {
  * already rendered.
  */
 
-
 static void find_regions(Printer* printer, ViewNode* node, StrSet* lists, AdoptNeeds* needs) {
   for(; node != NULL; node = node->next) {
-    if(node->type == VIEW_PART || (node->type == VIEW_VALUE && str_set_contains(lists, node->name))) {
+    if(node->type == VIEW_PART || (node->type == VIEW_VALUE && shows_list(lists, node))) {
       needs->clear = true;
     } else if(node->type == VIEW_VALUE) {
       needs->claim = true;
@@ -680,7 +710,7 @@ static bool adopt_needs_var(Walk* walk, ViewNode* node) {
     case VIEW_PART:
       return true;
     case VIEW_VALUE:
-      return str_set_contains(walk->lists, node->name) || str_set_contains(walk->assigned, node->name);
+      return shows_list(walk->lists, node) || str_set_contains(walk->assigned, node->name);
     case VIEW_TEXT:
       return false;
     case VIEW_ELEMENT:
@@ -729,19 +759,18 @@ static void print_adopt_walk(Walk* walk, const char* parent, ViewNode* children)
         break;
       }
       case VIEW_VALUE: {
-        if(str_set_contains(walk->lists, child->name)) {
+        if(shows_list(walk->lists, child)) {
           child->var = view_name(printer, walk->view, printer_concat(printer, child->name, "End"));
           js_builder_line(jsb, "const %s = %s(%s);", child->var, printer->clear_region, path);
           next = printer_concat(printer, child->var, ".nextSibling");
         } else if(needed) {
           // Its text node, then the <!--]-->.
-          child->var = add_text(walk, child->name);
+          child->var = add_text(walk, child);
           js_builder_line(jsb, "const %s = %s(%s);", child->var, printer->claim_text, path);
           next = printer_concat(printer, child->var, ".nextSibling.nextSibling");
         } else {
           // Nothing changes it, but the walk goes past it.
-          next = printer_concat(printer, printer_concat(printer,
-            printer_concat(printer, printer->claim_text, "("), path), ").nextSibling.nextSibling");
+          next = printer_concat(printer, printer_concat(printer, printer_concat(printer, printer->claim_text, "("), path), ").nextSibling.nextSibling");
         }
         break;
       }
@@ -779,11 +808,11 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
           js_builder_line(jsb, "%s.addEventListener('%s', data => machine.send({ type: '%s', data }));",
             node->var, attribute->dom_event, attribute->event);
         } else if(attribute->key != NULL && node->var != NULL && str_set_contains(walk->assigned, attribute->key)) {
-          add_binding(walk, attribute->key, node->var, attribute->name);
+          add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
         }
       }
       print_adopt_wiring(walk, node->child);
-    } else if(node->type == VIEW_VALUE && node->var != NULL && str_set_contains(walk->lists, node->name)) {
+    } else if(node->type == VIEW_VALUE && node->var != NULL && shows_list(walk->lists, node)) {
       str_map_set(walk->view->lists, node->name, node);
       js_builder_open(jsb, "for(const %s of context.%s ?? []) {", printer->actor, node->name);
       js_builder_line(jsb, "%s.before(...%s.%s);", node->var, printer->actor, printer->nodes);
@@ -822,7 +851,6 @@ static void print_part_makers(Walk* walk, JSState* state) {
     print_part_makers(walk, state->child);
   }
 }
-
 
 /*
  * The ssr target. A machine's view is the string render() returns, made
@@ -892,12 +920,14 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
               // Only a property; HTML has no attribute for it.
               continue;
             }
+            const char* value = binding_value(printer, "machine.context", attribute->key, attribute->path, attribute->negate);
             if(strcmp(name, "value") == 0) {
-              str_builder_add_format(sb, "${%s('value', machine.context.%s ?? '')}", printer->attr, attribute->key);
-            } else if(is_property(name)) {
-              str_builder_add_format(sb, "${%s('%s', !!machine.context.%s)}", printer->attr, name, attribute->key);
+              str_builder_add_format(sb, "${%s('value', %s)}", printer->attr,
+                binding_text(printer, "machine.context", attribute->key, attribute->path, attribute->negate));
+            } else if(is_property(name) && !attribute->negate) {
+              str_builder_add_format(sb, "${%s('%s', !!%s)}", printer->attr, name, value);
             } else {
-              str_builder_add_format(sb, "${%s('%s', machine.context.%s)}", printer->attr, name, attribute->key);
+              str_builder_add_format(sb, "${%s('%s', %s)}", printer->attr, name, value);
             }
             continue;
           }
@@ -926,11 +956,12 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
         if(printer->hydrate) {
           str_builder_add_str(sb, "<!--[-->");
         }
-        if(str_set_contains(render->lists, node->name)) {
+        if(shows_list(render->lists, node)) {
           str_builder_add_format(sb, "${(machine.context.%s ?? []).map(%s => %s.%s()).join('')}",
             node->name, printer->actor, printer->actor, "render");
         } else {
-          str_builder_add_format(sb, "${%s(machine.context.%s)}", printer->escape, node->name);
+          str_builder_add_format(sb, "${%s(%s)}", printer->escape,
+            binding_value(printer, "machine.context", node->name, node->path, node->negate));
         }
         if(printer->hydrate) {
           str_builder_add_str(sb, "<!--]-->");
@@ -1020,18 +1051,16 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
   JSBuilder* jsb = printer->jsb;
   if(appends > 0) {
     ViewNode* end = str_map_get(view->lists, key);
-    if(end == NULL) {
-      return;
-    }
     // Machines were added at the end, so their views go at the end.
-    if(appends == 1) {
+    if(end == NULL) {
+      // Not shown as a list, though it may be through a path.
+    } else if(appends == 1) {
       js_builder_line(jsb, "%s.before(...machine.context.%s.at(-1).%s);", end->var, key, printer->nodes);
     } else {
       js_builder_open(jsb, "for(const %s of machine.context.%s.slice(-%zu)) {", printer->actor, key, appends);
       js_builder_line(jsb, "%s.before(...%s.%s);", end->var, printer->actor, printer->nodes);
       js_builder_close(jsb, "}");
     }
-    return;
   }
   // The bindings of a part are checked for, as the part may not be made
   // yet: once for each node that has them.
@@ -1050,9 +1079,9 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
       guard = needs;
     }
     if(text->attribute != NULL) {
-      print_set(printer, text->var, text->attribute, printer_concat(printer, "machine.context.", key));
+      print_set(printer, text->var, text->attribute, binding_value(printer, "machine.context", key, text->path, text->negate), text->negate);
     } else {
-      js_builder_line(jsb, "%s.data = machine.context.%s ?? '';", text->var, key);
+      js_builder_line(jsb, "%s.data = %s;", text->var, binding_text(printer, "machine.context", key, text->path, text->negate));
     }
   }
   if(guard != NULL) {

@@ -33,7 +33,7 @@ static ParseStatus consume_field(Parser* parser, InvokeNode* invoke_node, bool s
   if(token == TOKEN_END_BLOCK) {
     parser_rewind(parser, parser->token_len);
   } else if(token != TOKEN_EOL) {
-    parser_error_back(parser, parser->token_len, "Expected the end of the line after an input: one name = value to a line.");
+    parser_error_after_field(parser, invoke_node->spawn, token);
     return PARSE_FATAL;
   }
   return status;

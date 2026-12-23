@@ -1,0 +1,40 @@
+// A view can show literals, which are constant markup, paths of a key,
+// which change when the key is assigned, and a key or a path negated.
+machine item {
+  input title = 'Untitled'
+
+  initial state shown {}
+
+  view {
+    <li class="item" data-kind={'todo'}>{title}</li>
+  }
+}
+
+machine timer {
+  input label(string) = 'Timer'
+
+  initial state idle {
+    start => assign(running, true) => assign(user, event.data) => running
+  }
+
+  state running {
+    stop => assign(running, false) => idle
+    add => append(items, spawn(item))
+    drop => remove(items, event.data)
+
+    view(status) {
+      <p class="status" hidden={!user.active}>{user.name} is timing</p>
+    }
+  }
+
+  view {
+    <h1 title={'Say "hi" & go'} data-size={3} hidden={false} open={true}>{label}{' '}{'<3'}</h1>
+    <p hidden={!running}>Running: {running} for {user.name}, {items.length} items</p>
+    <button type="button" disabled={running} on:click={start}>Start</button>
+    <button type="button" disabled={!running} on:click={stop}>Stop</button>
+    <input type="checkbox" checked={!running} value={user.name}>
+    {part(status)}
+    <ul>{items}</ul>
+    {null}{42}
+  }
+}

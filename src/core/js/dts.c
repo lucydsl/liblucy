@@ -168,6 +168,27 @@ static void add_bare_event_names(Inventory* inventory, JSBuilder* jsb) {
   }
 }
 
+// An input's type: the one it declares, or else its default's.
+static const char* input_type(const JSInput* input) {
+  if(input->type != NULL) {
+    return input->type;
+  }
+  if(input->fallback != NULL) {
+    switch(input->fallback->kind) {
+      case LITERAL_STRING:
+        return "string";
+      case LITERAL_NUMBER:
+        return "number";
+      case LITERAL_TRUE:
+      case LITERAL_FALSE:
+        return "boolean";
+      case LITERAL_NULL:
+        break;
+    }
+  }
+  return "unknown";
+}
+
 void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* machine) {
   // Light for `machine light`, Machine for the unnamed machine: LightState,
   // CreateLightOptions, LightMachine; MachineState, CreateMachineOptions,
@@ -187,8 +208,13 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   bool has_keys = interface->keys.length > 0;
   const char* event_constraint = has_events ? printer_concat(printer, printer_concat(printer, "{ type: ", prefix), "EventName }") : "{ type: string }";
   const char* context_constraint = has_keys ? printer_concat(printer, printer_concat(printer, "Record<", prefix), "ContextKey, any>") : "Record<string, any>";
-  // A machine with inputs has to be given a context that holds them.
+  // A machine with inputs has to be given a context that holds them, if
+  // any of them has no default.
   bool has_inputs = machine->inputs != NULL;
+  bool needs_inputs = false;
+  for(JSInput* input = machine->inputs; input != NULL; input = input->next) {
+    needs_inputs = needs_inputs || input->fallback == NULL;
+  }
   if(has_inputs) {
     context_constraint = printer_concat(printer, printer_concat(printer, context_constraint, " & "), printer_concat(printer, prefix, "Input"));
   }
@@ -232,7 +258,7 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   if(has_inputs) {
     js_builder_open(jsb, "export interface %sInput {", prefix);
     for(JSInput* input = machine->inputs; input != NULL; input = input->next) {
-      js_builder_line(jsb, "%s: %s;", input->name, input->type != NULL ? input->type : "unknown");
+      js_builder_line(jsb, "%s%s: %s;", input->name, input->fallback != NULL ? "?" : "", input_type(input));
     }
     js_builder_close(jsb, "}");
   }
@@ -260,9 +286,9 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
     js_builder_line(jsb, "context%s: { [K in keyof TContext]: K extends keyof %sEventData ? "
                          "(%sEventData[K] extends TContext[K] ? TContext[K] : "
                          "TContext[K] extends %sEventData[K] ? never : %sEventData[K]) : TContext[K] };",
-      has_inputs ? "" : "?", prefix, prefix, prefix, prefix);
+      needs_inputs ? "" : "?", prefix, prefix, prefix, prefix);
   } else {
-    js_builder_line(jsb, "context%s: TContext;", has_inputs ? "" : "?");
+    js_builder_line(jsb, "context%s: TContext;", needs_inputs ? "" : "?");
   }
   print_bag(&inventory, jsb, &interface->actions, "actions", "void");
   print_bag(&inventory, jsb, &interface->assigns, "assigns", "unknown");
@@ -340,7 +366,7 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   js_builder_close(jsb, "}");
   js_builder_blank(jsb);
 
-  bool needs_options = printer_interface_needs_options(interface) || has_inputs || machine->adopts;
+  bool needs_options = printer_interface_needs_options(interface) || needs_inputs || machine->adopts;
   js_builder_add_format(jsb, "export %s %s<TContext extends %s = %s",
     machine->name != NULL ? "function" : "default function", machine->factory,
     context_constraint, context_constraint);

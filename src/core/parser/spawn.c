@@ -4,8 +4,13 @@
 #include <string.h>
 
 static ParseStatus consume_inline_spawn_args(Parser* parser, void* expr, TokenType token, const char* arg, size_t index) {
-  (void)index;
   SpawnExpression* spawn_expression = (SpawnExpression*)expr;
+  if(index > 0 || (token != TOKEN_IDENTIFIER && token != TOKEN_SYMBOL)) {
+    if(!parser_report_operator(parser, token, NULL)) {
+      parser_error_back(parser, parser->token_len, "spawn takes what it spawns: a machine, a function from use, or a :symbol.");
+    }
+    return PARSE_FATAL;
+  }
   switch(token) {
     case TOKEN_IDENTIFIER: {
       IdentifierExpression* identifier_expression = expression_create_identifier(parser->arena);
@@ -53,6 +58,18 @@ static Expression* consume_function(Parser* parser, TokenType token) {
   return NULL;
 }
 
+void parser_error_after_field(Parser* parser, const SpawnExpression* spawn_expression, TokenType token) {
+  // The value of the line just read, for an error about a call of it.
+  const SpawnField* last = spawn_expression->fields;
+  while(last != NULL && last->next != NULL) {
+    last = last->next;
+  }
+  const char* before = last != NULL && last->value->type == EXPRESSION_IDENTIFIER ? ((const IdentifierExpression*)last->value)->name : NULL;
+  if(!parser_report_operator(parser, token, before)) {
+    parser_error_back(parser, parser->token_len, "Expected the end of the line after an input: one name = value to a line.");
+  }
+}
+
 ParseStatus parser_consume_spawn_field(Parser* parser, SpawnExpression* spawn_expression, bool symbol, const char* name, bool after_equals) {
   ParseStatus status = PARSE_OK;
   if(has_field(spawn_expression, name, symbol)) {
@@ -69,7 +86,9 @@ ParseStatus parser_consume_spawn_field(Parser* parser, SpawnExpression* spawn_ex
   if(symbol) {
     value = consume_function(parser, token);
   } else {
-    const char* word = token == TOKEN_MEMBER_EXPRESSION || token == TOKEN_IDENTIFIER || token == TOKEN_SYMBOL ? parser_take_word(parser) : NULL;
+    bool has_word = token == TOKEN_MEMBER_EXPRESSION || token == TOKEN_IDENTIFIER || token == TOKEN_SYMBOL ||
+                    token == TOKEN_STRING || token == TOKEN_INTEGER || token == TOKEN_NUMBER;
+    const char* word = has_word ? parser_take_word(parser) : NULL;
     value = parser_consume_value(parser, token, word);
   }
   if(value == NULL) {
@@ -118,7 +137,7 @@ static ParseStatus consume_fields(Parser* parser, SpawnExpression* spawn_express
       return status;
     }
     if(token != TOKEN_EOL) {
-      parser_error_back(parser, parser->token_len, "Expected the end of the line after an input: one name = value to a line.");
+      parser_error_after_field(parser, spawn_expression, token);
       return PARSE_FATAL;
     }
   }

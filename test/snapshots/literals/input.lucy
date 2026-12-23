@@ -1,0 +1,29 @@
+// Literals are values: strings, numbers, true, false and null, wherever a
+// value goes.
+machine counter {
+  input label
+  input step
+
+  initial state idle {}
+}
+
+machine session {
+  initial state introducing {
+    @entry => assign(state, '–') => assign(done, false) => assign(context, "{}") => assign(count, 0)
+    => ready
+  }
+
+  state ready {
+    one => assign(count, 1)
+    half => assign(ratio, 0.5) => assign(offset, -2) => assign(debt, -0.25)
+    clear => assign(user, null) => assign(note, 'it\'s "quoted"')
+    yes => assign(done, true) => assign(total, :sum)
+    make => assign(counter, spawn(counter) {
+      label = 'Clicks'
+      step = 2
+    })
+    tell => send(parent, told, 'hello')
+    flag => send(parent, flagged, true)
+    restart => introducing
+  }
+}

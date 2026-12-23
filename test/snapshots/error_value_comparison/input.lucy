@@ -1,0 +1,5 @@
+machine session {
+  initial state buttons {
+    => guard(index < events.length) => buttons
+  }
+}

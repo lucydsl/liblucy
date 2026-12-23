@@ -1,0 +1,48 @@
+[1m[37mtest/snapshots/error_input_default/input.lucy[0m:2:25
+
+ [1m[31m𝒙[0m[31m An input's default is a literal: a string, a number, true, false or null, as in input count = 0. A value from elsewhere is given where the machine is spawned.
+
+[0m[1m[37m    1[0m │ machine timer {
+[1m[37m    2[0m │   input label(string) = context.title
+                                [1m[31m˄[0m
+[1m[37m    3[0m │   input seconds = 007
+[1m[37m    4[0m │   input count = count + 1
+
+
+[1m[37mtest/snapshots/error_input_default/input.lucy[0m:3:19
+
+ [1m[31m𝒙[0m[31m A number has no leading zeros: write 7, not 07.
+
+[0m[1m[37m    1[0m │ machine timer {
+[1m[37m    2[0m │   input label(string) = context.title
+[1m[37m    3[0m │   input seconds = 007
+                          [1m[31m˄[0m
+[1m[37m    4[0m │   input count = count + 1
+[1m[37m    5[0m │   input name = 'ok' + 'not'
+
+
+[1m[37mtest/snapshots/error_input_default/input.lucy[0m:4:17
+
+ [1m[31m𝒙[0m[31m An input's default is a literal: a string, a number, true, false or null, as in input count = 0. A value from elsewhere is given where the machine is spawned.
+
+[0m[1m[37m    2[0m │   input label(string) = context.title
+[1m[37m    3[0m │   input seconds = 007
+[1m[37m    4[0m │   input count = count + 1
+                        [1m[31m˄[0m
+[1m[37m    5[0m │   input name = 'ok' + 'not'
+[1m[37m    6[0m │ 
+
+
+[1m[37mtest/snapshots/error_input_default/input.lucy[0m:5:21
+
+ [1m[31m𝒙[0m[31m Lucy names values but never computes them: there is no arithmetic. Name a function in the host that computes it, from use, as in assign(count, nextCount).
+
+[0m[1m[37m    3[0m │   input seconds = 007
+[1m[37m    4[0m │   input count = count + 1
+[1m[37m    5[0m │   input name = 'ok' + 'not'
+                            [1m[31m˄[0m
+[1m[37m    6[0m │ 
+[1m[37m    7[0m │   initial state idle {}
+
+
+Compilation failed!

@@ -74,6 +74,9 @@ typedef struct Parser {
   const char* word;
   size_t word_len;
   size_t token_len;
+  // The last string read ran into the end of its line, with no closing
+  // quote.
+  bool string_unclosed;
 
   // The names of the guards and actions declared so far.
   StrSet guard_names;
@@ -116,6 +119,8 @@ typedef enum TokenType {
   TOKEN_LOCAL,             // @entry
   TOKEN_SYMBOL,            // :name
   TOKEN_MEMBER_EXPRESSION, // the first word of a.b
+  TOKEN_NUMBER,            // -1, 2.5: a number that isn't only digits
+  TOKEN_NOT,               // !
 } TokenType;
 
 /* Whether the cursor is still inside the source. */
@@ -275,12 +280,42 @@ ParseStatus parser_consume_inline_spawn(Parser*, AssignExpression*);
  * spawn's fields. symbol says the line is `:name = function`.
  */
 ParseStatus parser_consume_spawn_field(Parser*, SpawnExpression*, bool symbol, const char* name, bool after_equals);
+/* Report what follows a line of a spawn's block, token, which isn't the
+ * end of the line. */
+void parser_error_after_field(Parser*, const SpawnExpression*, TokenType token);
 ParseStatus parser_consume_input(Parser*);
 /* view.c: `view { ... }` in a machine, after the word view. */
 ParseStatus parser_consume_view(Parser*);
 /* `view(name) { ... }` in a state, after the word view. */
 ParseStatus parser_consume_part(Parser*);
-/* A value (see value.c), token being its first token and word that
- * token's text. NULL, after an error, when it isn't one. */
+/*
+ * value.c. A value, token being its first token and word that token's
+ * text (NULL for a !). NULL, after an error, when it isn't one.
+ */
 Expression* parser_consume_value(Parser*, TokenType token, const char* word);
+/* A literal: a string, a number, true, false or null. NULL when token and
+ * word aren't one, after an error if they were a bad one. */
+LiteralExpression* parser_consume_literal(Parser*, TokenType token, const char* word);
+/* A path, after its first word, owner, which has to be event or context:
+ * the rest of it, .data or .key and any names after. NULL after an error. */
+Expression* parser_consume_path(Parser*, const char* owner);
+/*
+ * If token, just read after a value (before, for a word, or NULL), is an
+ * operator, a call or anything else that computes, report an error that
+ * says so, and return true.
+ */
+bool parser_report_operator(Parser*, TokenType token, const char* before);
+/* The same for a character, c, of an operator, which starts back
+ * characters before the current one. */
+bool parser_report_operator_char(Parser*, char c, size_t back);
+/* The literal true, false or null that word is, or NULL. */
+LiteralExpression* parser_keyword_literal(Parser*, const char* word);
+/* A string's value, from the word with its quotes: its escapes undone.
+ * NULL, after an error back characters before the cursor, for an escape
+ * it doesn't have. */
+const char* parser_string_value(Parser*, const char* word, size_t back);
+/* Whether a number is written as JavaScript can read it: no leading 0. */
+bool parser_number_is_valid(const char* word);
+/* What a value can be, for an error. */
+const char* parser_value_help(void);
 ParseStatus parser_consume_inline_delay(Parser*, TransitionNode*);

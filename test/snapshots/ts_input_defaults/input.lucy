@@ -1,0 +1,24 @@
+// An input can have a default, a literal, which it has when its creator
+// doesn't give it.
+machine timer {
+  input label(string) = 'Untitled'
+  input seconds = 60
+  input running = false
+  input owner
+
+  initial state idle {
+    start => assign(running, true) => idle
+  }
+}
+
+machine page {
+  initial state ready {
+    add => assign(timer, spawn(timer) {
+      owner = self
+    })
+    named => assign(timer, spawn(timer) {
+      label = event.data
+      owner = self
+    })
+  }
+}

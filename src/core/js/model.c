@@ -418,7 +418,7 @@ static bool immediate_takes_event(Printer* printer, JSState* state) {
 }
 
 bool printer_transition_takes_event(Printer* printer, JSState* owner, TransitionNode* transition) {
-  if(transition->guard != NULL || printer_actions_take_event(printer, transition->action)) {
+  if(printer_guards_take_event(printer, transition->guard) || printer_actions_take_event(printer, transition->action)) {
     return true;
   }
   if(transition->dest != NULL) {
@@ -506,7 +506,8 @@ static bool action_calls_out(Printer* printer, TransitionAction* action) {
     return false;
   }
   if(expression->type == EXPRESSION_ASSIGN) {
-    return ((AssignExpression*)expression)->value != NULL;
+    Expression* value = ((AssignExpression*)expression)->value;
+    return value != NULL && printer_value_calls_out(value);
   }
   return true;
 }
@@ -522,7 +523,7 @@ static bool actions_call_out(Printer* printer, TransitionAction* action) {
 
 static bool transitions_call_out(Printer* printer, TransitionNode* transition) {
   for(; transition != NULL; transition = transition->next) {
-    if(transition->guard != NULL || actions_call_out(printer, transition->action)) {
+    if(printer_guards_call_out(printer, transition->guard) || actions_call_out(printer, transition->action)) {
       return true;
     }
     if(transition->delay != NULL && transition->delay->expression != NULL &&
@@ -683,7 +684,8 @@ static void name_imports(Printer* printer) {
       }
       const char* alias = name;
       for(unsigned n = 2; str_set_contains(&declared, alias) || is_import(printer, alias) ||
-                          str_set_contains(&printer->import_aliases, alias); n++) {
+                          str_set_contains(&printer->import_aliases, alias);
+        n++) {
         char suffix[16];
         snprintf(suffix, sizeof(suffix), "%u", n);
         alias = printer_concat(printer, name, suffix);

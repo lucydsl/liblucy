@@ -79,6 +79,10 @@ struct JSState {
 // bound to one, which the output changes when an assign does.
 typedef struct JSViewText {
   const char* key;
+  // What it shows of the key: a path from it, {user.name}, and whether
+  // it is negated, {!done}.
+  PathStep* path;
+  bool negate;
   // The text node's variable, or the element's.
   const char* var;
   // The attribute, or NULL for a text node.
@@ -184,6 +188,9 @@ typedef struct JSInput {
   const char* name;
   // Its type, or NULL when none is given.
   const char* type;
+  // Its default, `input count = 0`, which it has when its creator doesn't
+  // give it, or NULL. An input with one is optional.
+  LiteralExpression* fallback;
   struct JSInput* next;
 } JSInput;
 
@@ -410,6 +417,15 @@ void printer_forward_symbols(Printer*);
  */
 void printer_check_interfaces(Printer*, JSMachine*);
 
+/* action.c: values and guards. */
+/* Whether a value calls code the machine doesn't own: a function's. */
+bool printer_value_calls_out(const Expression*);
+/* Whether a value reads the context: a path of it, or a function's. */
+bool printer_value_reads_context(const Expression*);
+/* Whether guards use the event, or call code the machine doesn't own. A
+ * guard that is a path of the context does neither. */
+bool printer_guards_take_event(Printer*, TransitionGuard*);
+bool printer_guards_call_out(Printer*, TransitionGuard*);
 /* view.c */
 
 /*

@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_guard_not_function/input.lucy[0m:5:20
+
+ [1m[31m𝒙[0m[31m ! goes on a key or a path, and isValidCard is a function. Lucy names values but never computes them: name the opposite in the host, as a guard of its own.
+
+[0m[1m[37m    3[0m │ machine checkout {
+[1m[37m    4[0m │   initial state idle {
+[1m[37m    5[0m │     next => guard(!isValidCard) => error
+                           [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ 
+
+
+Compilation failed!

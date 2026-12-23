@@ -1,0 +1,7 @@
+machine form {
+  initial state editing {
+    save => guard(valid && dirty) => saving
+  }
+
+  state saving {}
+}

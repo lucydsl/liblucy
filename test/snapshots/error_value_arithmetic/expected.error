@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_value_arithmetic/input.lucy[0m:3:32
+
+ [1m[31m𝒙[0m[31m Lucy names values but never computes them: there is no arithmetic. Name a function in the host that computes it, from use, as in assign(count, nextCount).
+
+[0m[1m[37m    1[0m │ machine counter {
+[1m[37m    2[0m │   initial state idle {
+[1m[37m    3[0m │     inc => assign(count, count + 1) => idle
+                                       [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

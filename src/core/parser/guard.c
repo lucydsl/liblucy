@@ -1,20 +1,118 @@
 #include "internal.h"
 
+#include <stdbool.h>
+#include <string.h>
+
+/*
+ * guard(x): a function from use, a :symbol, or the name of a guard, which
+ * is called with the context and the event; or a key or a path, whose
+ * value is tested: guard(done) is guard(context.done), as no function has
+ * that name, and guard(event.data.ok) reads the event. `!` negates a key
+ * or a path: guard(!done). It never negates a function, which would be
+ * computing: the host names the opposite instead.
+ */
+
+static const char* const guard_help =
+  "A guard is a function from use, a :symbol, a guard's name, a key or a path, as in guard(event.data.done). ! negates a key or a path, as in guard(!done).";
+
+// Whether name is a function the source has named so far: imported with
+// use, or a named guard or action.
+static bool names_function(const Parser* parser, const char* name) {
+  if(parser_has_guard_name(parser, name) || parser_has_action_name(parser, name)) {
+    return true;
+  }
+  for(const Node* node = parser->program->body; node != NULL; node = node->next) {
+    if(node->type != NODE_IMPORT) {
+      continue;
+    }
+    for(const Node* child = node->child; child != NULL; child = child->next) {
+      if(strcmp(((const ImportSpecifierNode*)child)->imported, name) == 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The path context.name, for a key named alone.
+static Expression* context_key(Parser* parser, const char* name) {
+  MemberExpression* member = expression_create_member(parser->arena);
+  member->owner = "context";
+  IdentifierExpression* property = expression_create_identifier(parser->arena);
+  property->name = name;
+  member->property = (Expression*)property;
+  return (Expression*)member;
+}
+
+// What ! negates, after the !: a key of the context or a path.
+static Expression* consume_negated(Parser* parser) {
+  TokenType token = parser_next_token(parser);
+  if(token == TOKEN_MEMBER_EXPRESSION) {
+    return parser_consume_path(parser, parser_take_word(parser));
+  }
+  if(token == TOKEN_IDENTIFIER) {
+    const char* name = parser_take_word(parser);
+    if(names_function(parser, name)) {
+      parser_error_backf(parser, parser->word_len,
+        "! goes on a key or a path, and %s is a function. Lucy names values but never computes them: name the opposite in the host, as a guard of its own.", name);
+      return NULL;
+    }
+    // A key: guard(!done) is guard(!context.done).
+    return context_key(parser, name);
+  }
+  if(token == TOKEN_SYMBOL) {
+    parser_error_back(parser, parser->token_len,
+      "! goes on a key or a path, and a :symbol is a function. Lucy names values but never computes them: name the opposite, as a guard of its own.");
+    return NULL;
+  }
+  parser_error_back(parser, parser->token_len, "! goes on a key or a path, as in guard(!done) or guard(!event.data.done).");
+  return NULL;
+}
+
 static ParseStatus consume_inline_guard_args(Parser* parser, void* expr, TokenType token, const char* arg, size_t index) {
-  (void)index;
   GuardExpression* guard_expression = (GuardExpression*)expr;
 
-  if(token == TOKEN_IDENTIFIER) {
+  if(index > 0) {
+    if(!parser_report_operator(parser, token, NULL)) {
+      parser_error_back(parser, parser->token_len, "guard takes one guard. For two, put them in a row: => guard(a) => guard(b).");
+    }
+    return PARSE_FATAL;
+  }
+
+  if(token == TOKEN_IDENTIFIER && parser_consume_literal(parser, token, arg) != NULL) {
+    parser_error_back(parser, parser->token_len, guard_help);
+    return PARSE_FATAL;
+  }
+  if(token == TOKEN_IDENTIFIER && names_function(parser, arg)) {
     IdentifierExpression* ref = expression_create_identifier(parser->arena);
     ref->name = arg;
     guard_expression->ref = (Expression*)ref;
+  } else if(token == TOKEN_IDENTIFIER) {
+    // Not a function the source names, so a key: guard(done) is
+    // guard(context.done).
+    guard_expression->ref = context_key(parser, arg);
   } else if(token == TOKEN_SYMBOL) {
     SymbolExpression* ref = expression_create_symbol(parser->arena);
     ref->name = arg;
     guard_expression->ref = (Expression*)ref;
+  } else if(token == TOKEN_MEMBER_EXPRESSION) {
+    guard_expression->ref = parser_consume_path(parser, arg);
+    if(guard_expression->ref == NULL) {
+      return PARSE_FATAL;
+    }
+  } else if(token == TOKEN_NOT) {
+    Expression* negated = consume_negated(parser);
+    if(negated == NULL) {
+      return PARSE_FATAL;
+    }
+    NotExpression* not_expression = expression_create_not(parser->arena);
+    not_expression->ref = negated;
+    guard_expression->ref = (Expression*)not_expression;
   } else {
-    parser_error_back(parser, parser->token_len, "Unexpected function argument to guard()");
-    return PARSE_ERROR;
+    if(!parser_report_operator(parser, token, NULL)) {
+      parser_error_back(parser, parser->token_len, guard_help);
+    }
+    return PARSE_FATAL;
   }
 
   return PARSE_OK;
