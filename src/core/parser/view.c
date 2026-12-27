@@ -587,6 +587,7 @@ static ParseStatus consume_nodes(Parser* parser, const char* closing, ViewNode**
     }
     char c = peek(parser);
     ViewNode* node = NULL;
+    size_t node_start = parser->index + 1;
     if(c == '}') {
       if(closing != NULL) {
         parser_error_backf(parser, 0, "Expected a </%s> to close the <%s> before the end of the view.", closing, closing);
@@ -656,6 +657,7 @@ static ParseStatus consume_nodes(Parser* parser, const char* closing, ViewNode**
       node = new_node(parser, VIEW_TEXT);
       node->text = text;
     }
+    node->start = node_start;
     if(node->type == VIEW_TEXT && last != NULL && last->type == VIEW_TEXT) {
       // Text next to text, as a literal or a comment can leave it, is one
       // text node in the DOM, so it is one here.

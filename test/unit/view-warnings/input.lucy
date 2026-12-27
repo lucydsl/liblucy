@@ -1,0 +1,24 @@
+// A machine's nodes can be in one place only, so a list shown twice is
+// shown only in the first place, with a warning at the second. The other
+// warnings about a view are at their place too (home#31).
+machine item {
+  initial state shown {}
+  view {
+    <li>item</li>
+  }
+}
+
+machine page {
+  initial state open {
+    @entry => append(items, spawn(item))
+    view(body) {
+      <ol>{items}</ol>
+      <div>{part(inner)}</div>
+    }
+  }
+  view {
+    <ul>{items}</ul>
+    {part(body)}
+    <footer>{part(body)}</footer>
+  }
+}

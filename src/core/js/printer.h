@@ -73,6 +73,10 @@ struct JSState {
   const char* part_var;
   const char* part_make;
   const char* part_template;
+  // A part whose top level has a list of machines has nodes that come and
+  // go, so it is kept in its fragment while the state isn't active, and
+  // this is the variable for its first node, which marks where it starts.
+  const char* part_start;
 };
 
 // A text node of a view that shows a key of the context, or an attribute
@@ -315,6 +319,9 @@ void printer_mark_spawned(Printer*);
 /* Report an error at offset in the source, which fails the compile. */
 void printer_error_at(Printer*, size_t offset, const char* message);
 
+/* Warn about something at offset in the source. The format is printf's; a
+ * final newline is dropped. */
+void printer_warn_at(Printer*, size_t offset, const char* format, ...) STR_BUILDER_PRINTF(3, 4);
 /* Warn about a state or a machine, at its name in the source. The format
  * is printf's; a final newline is dropped. */
 void printer_warn_state(Printer*, const JSState* state, const char* format, ...)

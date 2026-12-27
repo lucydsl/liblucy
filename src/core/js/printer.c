@@ -49,6 +49,13 @@ static void warn_at(Printer* printer, size_t offset, const char* format, va_list
   diagnostic_list_add_warning_at(printer->diagnostics, LUCY_STREAM_STDOUT, printer->filename, line, column, message);
 }
 
+void printer_warn_at(Printer* printer, size_t offset, const char* format, ...) {
+  va_list args;
+  va_start(args, format);
+  warn_at(printer, offset, format, args);
+  va_end(args);
+}
+
 void printer_warn_state(Printer* printer, const JSState* state, const char* format, ...) {
   va_list args;
   va_start(args, format);

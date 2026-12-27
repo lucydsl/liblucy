@@ -413,9 +413,16 @@ static void print_each(Printer* printer, AssignExpression* assign, SpawnExpressi
   // There need be no list yet.
   js_builder_line(jsb, "machine.context = { ...machine.context, %s: [...(machine.context.%s ?? []), ...added] };", assign->key,
     assign->key);
+  // A list in a part that isn't made yet is put in when it is.
+  if(end->in_part) {
+    js_builder_open(jsb, "if(%s) {", end->var);
+  }
   js_builder_open(jsb, "for(const %s of added) {", printer->actor);
   js_builder_line(jsb, "%s.before(...%s.%s);", end->var, printer->actor, printer->nodes);
   js_builder_close(jsb, "}");
+  if(end->in_part) {
+    js_builder_close(jsb, "}");
+  }
   // What else of the view shows the list, through a path of it.
   printer_print_view_assign(printer, assign->key, 0);
   js_builder_close(jsb, "}");

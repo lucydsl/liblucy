@@ -145,7 +145,7 @@ static void find_slots(Printer* printer, JSView* view, ViewNode* node) {
   for(; node != NULL; node = node->next) {
     if(node->type == VIEW_PART) {
       if(str_map_get(view->slots, node->name) != NULL) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT, "The view has {part(%s)} more than once; only the first is used.\n", node->name);
+        printer_warn_at(printer, node->start, "The view has {part(%s)} more than once; only the first is used.\n", node->name);
       } else {
         // Its variable is named when the view is printed.
         str_map_set(view->slots, node->name, node);
@@ -545,16 +545,35 @@ static bool has_assigned_attribute(Walk* walk, ViewNode* node) {
   return false;
 }
 
+// Note where a list of machines is shown, which its changes reach. A
+// machine's nodes can be in one place only, so a list is shown once.
+static bool show_list_once(Walk* walk, ViewNode* node) {
+  if(str_map_get(walk->view->lists, node->name) != NULL) {
+    printer_warn_at(walk->printer, node->start,
+      "The view shows the list [%s] more than once, but a machine's nodes can be in one place only: it is shown only in the first.\n",
+      node->name);
+    return false;
+  }
+  str_map_set(walk->view->lists, node->name, node);
+  node->select = walk->select;
+  return true;
+}
+
 // A part's text nodes that show assigned keys are the factory's variables,
 // so an assign can reach them, declared before the part is made. Each one's
-// name is kept in its node's text.
+// name is kept in its node's text. So are the markers of its lists, and the
+// elements an assign changes (a select whose options are a list, for one).
 static void declare_part_texts(Walk* walk, ViewNode* node) {
   for(; node != NULL; node = node->next) {
-    if(node->type == VIEW_VALUE && !shows_list(walk->lists, node) &&
-       str_set_contains(walk->assigned, node->name)) {
+    if(node->type == VIEW_VALUE && shows_list(walk->lists, node)) {
+      if(str_map_get(walk->view->lists, node->name) == NULL) {
+        node->var = view_name(walk->printer, walk->view, printer_concat(walk->printer, node->name, "End"));
+        js_builder_line(walk->printer->jsb, "let %s;", node->var);
+      }
+    } else if(node->type == VIEW_VALUE && str_set_contains(walk->assigned, node->name)) {
       node->text = add_text(walk, node);
       js_builder_line(walk->printer->jsb, "let %s;", node->text);
-    } else if(node->type == VIEW_ELEMENT && has_assigned_attribute(walk, node)) {
+    } else if(node->type == VIEW_ELEMENT && (has_assigned_attribute(walk, node) || content_value(node) != NULL)) {
       node->var = view_name(walk->printer, walk->view, tag_name(walk->printer, node->name));
       js_builder_line(walk->printer->jsb, "let %s;", node->var);
     }
@@ -622,12 +641,12 @@ static void print_wiring(Walk* walk, ViewNode* node) {
         const char* key = node->name;
         const char* shown = binding_text(printer, context_of(walk), key, node->path, node->negate);
         if(shows_list(walk->lists, node)) {
-          if(walk->in_part) {
-            printer_warnf(printer, LUCY_STREAM_STDOUT, "A part of a view can't show the list [%s] yet.\n", key);
+          if(!show_list_once(walk, node)) {
             break;
           }
-          str_map_set(walk->view->lists, key, node);
-          node->select = walk->select;
+          // In a part, its marker is the factory's variable, declared
+          // before the part is made, which an append reaches once it is.
+          node->in_part = walk->in_part;
           js_builder_open(jsb, "for(const %s of %s.%s ?? []) {", printer->actor, context_of(walk), key);
           js_builder_line(jsb, "%s.before(...%s.%s);", node->var, printer->actor, printer->nodes);
           js_builder_close(jsb, "}");
@@ -646,7 +665,7 @@ static void print_wiring(Walk* walk, ViewNode* node) {
       }
       case VIEW_PART: {
         if(walk->in_part) {
-          printer_warnf(printer, LUCY_STREAM_STDOUT, "A part of a view can't have parts of its own.\n");
+          printer_warn_at(printer, node->start, "A part of a view can't have parts of its own.\n");
           break;
         }
         break;
@@ -877,8 +896,9 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
           binding_value(printer, context_of(walk), value->key, value->path, value->negate), value->negate);
       }
     } else if(node->type == VIEW_VALUE && node->var != NULL && shows_list(walk->lists, node)) {
-      str_map_set(walk->view->lists, node->name, node);
-      node->select = walk->select;
+      if(!show_list_once(walk, node)) {
+        continue;
+      }
       js_builder_open(jsb, "for(const %s of context.%s ?? []) {", printer->actor, node->name);
       js_builder_line(jsb, "%s.before(...%s.%s);", node->var, printer->actor, printer->nodes);
       js_builder_close(jsb, "}");
@@ -906,12 +926,40 @@ static void print_part_makers(Walk* walk, JSState* state) {
       walk->in_part = true;
       declare_part_texts(walk, nodes);
       js_builder_line(jsb, "let %s;", state->part_var);
+      // A list at its top level adds and takes out nodes there, so the
+      // part is kept as its fragment, from its first node, and put back in
+      // it when the state is left (see printer_print_part_exit). If it
+      // starts with the list, a <!> marks the start.
+      bool live = false;
+      for(ViewNode* node = nodes; node != NULL; node = node->next) {
+        if(node->type == VIEW_VALUE && shows_list(walk->lists, node)) {
+          live = true;
+        }
+      }
+      bool anchor = live && nodes->type == VIEW_VALUE && shows_list(walk->lists, nodes);
+      if(live) {
+        state->part_start = view_name(printer, walk->view, printer_concat(printer, state->part_var, "Start"));
+        js_builder_line(jsb, "let %s;", state->part_start);
+      }
       js_builder_open(jsb, "function %s() {", state->part_make);
-      js_builder_line(jsb, "%s ?\?= %s(%s);", state->part_template, printer->template, markup_string(printer, nodes));
+      js_builder_line(jsb, "%s ?\?= %s(%s);", state->part_template, printer->template,
+        anchored_markup_string(printer, nodes, anchor));
       js_builder_line(jsb, "const part = %s.cloneNode(true);", state->part_template);
-      print_walk(walk, "part", nodes);
+      if(anchor) {
+        js_builder_line(jsb, "%s = part.firstChild;", state->part_start);
+        print_walk_from(walk, printer_concat(printer, state->part_start, ".nextSibling"), nodes);
+      } else {
+        print_walk(walk, "part", nodes);
+      }
       print_wiring(walk, nodes);
-      js_builder_line(jsb, "return [...part.childNodes];");
+      if(live) {
+        if(!anchor) {
+          js_builder_line(jsb, "%s = part.firstChild;", state->part_start);
+        }
+        js_builder_line(jsb, "return part;");
+      } else {
+        js_builder_line(jsb, "return [...part.childNodes];");
+      }
       js_builder_close(jsb, "}");
       walk->in_part = false;
     }
@@ -1154,7 +1202,7 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
       }
       case VIEW_PART: {
         if(render->in_part) {
-          printer_warnf(printer, LUCY_STREAM_STDOUT, "A part of a view can't have parts of its own.\n");
+          printer_warn_at(printer, node->start, "A part of a view can't have parts of its own.\n");
           break;
         }
         if(printer->hydrate) {
@@ -1275,12 +1323,15 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
     return;
   }
   JSBuilder* jsb = printer->jsb;
-  if(appends > 0) {
-    ViewNode* end = str_map_get(view->lists, key);
+  ViewNode* end = view->lists != NULL ? str_map_get(view->lists, key) : NULL;
+  // A list in a part that isn't made yet is put in when it is.
+  bool guarded = end != NULL && end->in_part && (appends > 0 || end->select != NULL);
+  if(guarded) {
+    js_builder_open(jsb, "if(%s) {", end->var);
+  }
+  if(appends > 0 && end != NULL) {
     // Machines were added at the end, so their views go at the end.
-    if(end == NULL) {
-      // Not shown as a list, though it may be through a path.
-    } else if(appends == 1) {
+    if(appends == 1) {
       js_builder_line(jsb, "%s.before(...machine.context.%s.at(-1).%s);", end->var, key, printer->nodes);
     } else {
       js_builder_open(jsb, "for(const %s of machine.context.%s.slice(-%zu)) {", printer->actor, key, appends);
@@ -1289,6 +1340,9 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
     }
   }
   print_select_again(printer, view, key);
+  if(guarded) {
+    js_builder_close(jsb, "}");
+  }
   // The bindings of a part are checked for, as the part may not be made
   // yet: once for each node that has them.
   const char* guard = NULL;
@@ -1331,7 +1385,7 @@ void printer_print_part_enter(Printer* printer, JSState* state) {
   }
   ViewNode* slot = str_map_get(state->machine->view->slots, state->node->part_name);
   js_builder_line(printer->jsb, "%s ?\?= %s();", state->part_var, state->part_make);
-  js_builder_line(printer->jsb, "%s.before(...%s);", slot->var, state->part_var);
+  js_builder_line(printer->jsb, state->part_start != NULL ? "%s.before(%s);" : "%s.before(...%s);", slot->var, state->part_var);
 }
 
 void printer_print_part_exit(Printer* printer, JSState* state) {
@@ -1339,6 +1393,16 @@ void printer_print_part_exit(Printer* printer, JSState* state) {
     return;
   }
   JSBuilder* jsb = printer->jsb;
+  if(state->part_start != NULL) {
+    // Its nodes are the ones before the slot, back to its first: they go
+    // back into its fragment, where its lists can still change them.
+    ViewNode* slot = str_map_get(state->machine->view->slots, state->node->part_name);
+    js_builder_open(jsb, "while(%s.previousSibling !== %s) {", slot->var, state->part_start);
+    js_builder_line(jsb, "%s.prepend(%s.previousSibling);", state->part_var, slot->var);
+    js_builder_close(jsb, "}");
+    js_builder_line(jsb, "%s.prepend(%s);", state->part_var, state->part_start);
+    return;
+  }
   js_builder_open(jsb, "for(const node of %s) {", state->part_var);
   js_builder_line(jsb, "node.remove();");
   js_builder_close(jsb, "}");
