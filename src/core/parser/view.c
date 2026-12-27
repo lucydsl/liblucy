@@ -522,6 +522,30 @@ static ParseStatus skip_comment(Parser* parser) {
   return PARSE_FATAL;
 }
 
+// A textarea doesn't read a value attribute: its text is its value. So a
+// value written in the markup, value="text" or value={'text'}, becomes its
+// text, in place of any it had. (A value bound to a key is set as the
+// property, and rendered as the text on a server.)
+static void move_textarea_value(Parser* parser, ViewNode* element) {
+  for(ViewAttribute** link = &element->attributes; *link != NULL; link = &(*link)->next) {
+    ViewAttribute* attribute = *link;
+    if(strcmp(attribute->name, "value") != 0 || attribute->key != NULL || attribute->event != NULL) {
+      continue;
+    }
+    *link = attribute->next;
+    element->child = NULL;
+    // The value is in its quotes, escaped as an attribute's is, which is
+    // also right for text.
+    size_t len = attribute->value != NULL ? strlen(attribute->value) : 0;
+    if(len > 2) {
+      ViewNode* text = new_node(parser, VIEW_TEXT);
+      text->text = arena_strndup(parser->arena, attribute->value + 1, len - 2);
+      element->child = text;
+    }
+    return;
+  }
+}
+
 // An element, from after its <.
 static ParseStatus consume_element(Parser* parser, ViewNode** out) {
   const char* tag = take_while(parser, is_name_char);
@@ -539,6 +563,9 @@ static ParseStatus consume_element(Parser* parser, ViewNode** out) {
     if(consume_nodes(parser, tag, &element->child) == PARSE_FATAL) {
       return PARSE_FATAL;
     }
+  }
+  if(strcmp(tag, "textarea") == 0) {
+    move_textarea_value(parser, element);
   }
   *out = element;
   return PARSE_OK;
@@ -603,6 +630,12 @@ static ParseStatus consume_nodes(Parser* parser, const char* closing, ViewNode**
         return PARSE_FATAL;
       }
     } else if(c == '{') {
+      if(closing != NULL && strcmp(closing, "textarea") == 0) {
+        // A textarea's text is raw: the markers a binding needs would show
+        // as text in it.
+        parser_error_back(parser, 0, "A <textarea> shows a key through its value: write <textarea value={text}></textarea>, not <textarea>{text}</textarea>.");
+        return PARSE_FATAL;
+      }
       take(parser);
       if(consume_value(parser, &node) == PARSE_FATAL) {
         return PARSE_FATAL;

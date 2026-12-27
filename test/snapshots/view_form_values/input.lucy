@@ -1,0 +1,31 @@
+// A textarea's value is its text, and a select's is which option is
+// selected: HTML has no attribute for either. So value={key} on them is
+// set as the property, a select's once its options are in it; the server
+// renders a textarea's value as its text and marks a select's option
+// selected; and hydration sets the property from the context. A value
+// written in the markup, value="text", is a textarea's text.
+use './dom.js' { inputValue }
+
+machine note {
+  input text
+  input size
+  input custom = 'xl'
+
+  initial state editing {
+    input => assign(text, inputValue)
+    pick => assign(size, inputValue)
+  }
+
+  view {
+    <textarea value={text} on:input={input}></textarea>
+    <textarea value="Notes &amp; more"></textarea>
+    <select value={size} on:change={pick}>
+      <option value="s">Small</option>
+      <option value="m" selected>Medium</option>
+      <option>
+        Large
+      </option>
+      <option value={custom}>Custom</option>
+    </select>
+  }
+}

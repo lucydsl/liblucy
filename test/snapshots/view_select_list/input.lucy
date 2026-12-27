@@ -1,0 +1,30 @@
+// A select whose options are a list of machines: its value is set again
+// whenever the list changes, as the option it names may be new.
+use './host.js' { examplesOf, otherExamples }
+
+machine exampleOption {
+  input value
+  input title
+  initial state shown {}
+  view {
+    <option value={value}>{title}</option>
+  }
+}
+
+machine picker {
+  input example
+  initial state ready {
+    @entry => append(examples, each(examplesOf, spawn(exampleOption) {
+      value = item.value
+      title = item.title
+    }))
+    choose => assign(example, event.data)
+    swap => clear(examples) => append(examples, each(otherExamples, spawn(exampleOption) {
+      value = item.value
+      title = item.title
+    }))
+  }
+  view {
+    <select value={example}>{examples}</select>
+  }
+}

@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_view_textarea_text/input.lucy[0m:5:15
+
+ [1m[31m𝒙[0m[31m A <textarea> shows a key through its value: write <textarea value={text}></textarea>, not <textarea>{text}</textarea>.
+
+[0m[1m[37m    3[0m │   initial state ready {}
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <textarea>{text}</textarea>
+                      [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!
