@@ -87,6 +87,8 @@ typedef struct Parser {
   Node* parent_node;
   // How many machines enclose the parser now. See MAX_MACHINE_DEPTH.
   size_t machine_depth;
+  // In the block of a spawn in each(...), where `item` is the element.
+  bool in_each;
 
   // Where errors go. The compile's result owns it.
   DiagnosticList* diagnostics;
@@ -223,6 +225,8 @@ typedef enum Keyword {
   KEYWORD_INPUT,
   KEYWORD_APPEND,
   KEYWORD_REMOVE,
+  KEYWORD_CLEAR,
+  KEYWORD_TRIM,
   KEYWORD_VIEW,
 } Keyword;
 
@@ -271,6 +275,9 @@ ParseStatus parser_consume_append_call(Parser*, AssignExpression* expression);
 /* remove(key, value), after the word remove. */
 ParseStatus parser_consume_inline_remove(Parser*, Node*);
 ParseStatus parser_consume_remove_call(Parser*, RemoveExpression* expression);
+/* clear(key) or trim(key, count), after the word, which keyword is. */
+ParseStatus parser_consume_inline_clear(Parser*, Node*, Keyword keyword);
+ParseStatus parser_consume_clear_call(Parser*, ClearExpression* expression, Keyword keyword);
 ParseStatus parser_consume_inline_send_args(Parser*, void*, TokenType, const char*, size_t);
 ParseStatus parser_consume_inline_send(Parser*, Node*);
 ParseStatus parser_consume_inline_spawn(Parser*, AssignExpression*);

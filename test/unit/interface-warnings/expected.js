@@ -17,6 +17,8 @@ test/unit/interface-warnings/input.lucy:126:8: invoke(card) in state [waiting] d
 test/unit/interface-warnings/input.lucy:126:8: invoke(card) in state [waiting] gives [colour], which machine [card] doesn't declare as an input.
 test/unit/interface-warnings/input.lucy:134:8: invoke(gated) in state [gating] doesn't give machine [gated] the symbols it uses (actions.note), so it will throw when it uses them.
 test/unit/interface-warnings/input.lucy:134:8: invoke(gated) in state [gating] gives [:extra], which machine [gated] doesn't use.
+test/unit/interface-warnings/input.lucy:145:16: spawn(card) for [cards] in state [idle] doesn't give machine [card] its input [owner].
+test/unit/interface-warnings/input.lucy:145:16: spawn(card) for [cards] in state [idle] gives [colour], which machine [card] doesn't declare as an input.
 export function createKid({ actions, context = {}, delays, guards } = {}) {
   const listeners = new Set();
   let busy = false;
@@ -985,6 +987,77 @@ export function createInvoker({ context = {}, guards, services } = {}) {
       }
       if(gatingChild) {
         gatingChild.stop();
+      }
+      queue.length = 0;
+      listeners.clear();
+    }
+  };
+  return machine;
+}
+
+export function createDeck({ context = {} } = {}) {
+  const listeners = new Set();
+  let busy = false;
+  const queue = [];
+  const states = {
+    idle: {
+      deal(event) {
+        machine.context = {
+          ...machine.context,
+          cards: [
+            ...(machine.context.cards ?? []),
+            ...(event.data ?? []).map(item => createCard({
+              context: {
+                title: item.title,
+                colour: item.colour
+              }
+            }).start())
+          ]
+        };
+      }
+    }
+  };
+  function notify() {
+    for(const listener of listeners) {
+      listener(machine);
+    }
+  }
+  const machine = {
+    state: 'idle',
+    context,
+    send(event) {
+      if(typeof event === 'string') {
+        event = { type: event };
+      }
+      if(busy) {
+        queue.push(event);
+        return;
+      }
+      busy = true;
+      try {
+        do {
+          const handler = states[machine.state][event.type];
+          if(handler) {
+            handler(event);
+            notify();
+          }
+        } while((event = queue.shift()));
+      } finally {
+        queue.length = 0;
+        busy = false;
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    start() {
+      notify();
+      return machine;
+    },
+    stop() {
+      for(const actor of machine.context.cards ?? []) {
+        actor.stop();
       }
       queue.length = 0;
       listeners.clear();

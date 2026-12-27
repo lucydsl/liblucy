@@ -42,11 +42,16 @@ static void add_spawn_callee(Printer* printer, SpawnExpression* spawn, JSMachine
 // isn't there is undefined.
 static void add_path(Printer* printer, const char* context, MemberExpression* member) {
   JSBuilder* jsb = printer->jsb;
-  const char* property = ((IdentifierExpression*)member->property)->name;
-  if(strcmp(member->owner, "context") == 0) {
-    js_builder_add_format(jsb, "%s.%s", context, property);
+  if(strcmp(member->owner, "item") == 0) {
+    // The element of an each, in the function its machines are made in.
+    js_builder_add_str(jsb, "item");
+    if(member->property != NULL) {
+      js_builder_add_format(jsb, ".%s", ((IdentifierExpression*)member->property)->name);
+    }
+  } else if(strcmp(member->owner, "context") == 0) {
+    js_builder_add_format(jsb, "%s.%s", context, ((IdentifierExpression*)member->property)->name);
   } else {
-    js_builder_add_format(jsb, "event.%s", property);
+    js_builder_add_format(jsb, "event.%s", ((IdentifierExpression*)member->property)->name);
   }
   for(PathStep* step = member->rest; step != NULL; step = step->next) {
     js_builder_add_format(jsb, "?.%s", step->name);
@@ -329,6 +334,93 @@ static void print_remove(Printer* printer, RemoveExpression* remove) {
   js_builder_close(jsb, "}");
 }
 
+// The nodes of the machine actor names leave the view, if it shows the
+// list key.
+static void print_take_out(Printer* printer, const char* key, const char* actor) {
+  if(!printer_view_has_list(printer, key)) {
+    return;
+  }
+  JSBuilder* jsb = printer->jsb;
+  js_builder_open(jsb, "for(const node of %s.%s) {", actor, printer->nodes);
+  js_builder_line(jsb, "node.remove();");
+  js_builder_close(jsb, "}");
+}
+
+// clear(key): every machine in the list is stopped and its view taken
+// out, and the list is empty. trim(key, count): the same for all but the
+// last count, if there are more.
+static void print_clear(Printer* printer, ClearExpression* clear) {
+  JSBuilder* jsb = printer->jsb;
+  const char* actor = printer->actor;
+  if(clear->keep == NULL) {
+    js_builder_open(jsb, "for(const %s of machine.context.%s ?? []) {", actor, clear->key);
+    js_builder_line(jsb, "%s.stop();", actor);
+    print_take_out(printer, clear->key, actor);
+    js_builder_close(jsb, "}");
+    js_builder_line(jsb, "machine.context = { ...machine.context, %s: [] };", clear->key);
+    printer_print_view_assign(printer, clear->key, 0);
+    return;
+  }
+  js_builder_open(jsb, "if(machine.context.%s?.length > %s) {", clear->key, clear->keep);
+  js_builder_open(jsb, "for(const %s of machine.context.%s.slice(0, -%s)) {", actor, clear->key, clear->keep);
+  js_builder_line(jsb, "%s.stop();", actor);
+  print_take_out(printer, clear->key, actor);
+  js_builder_close(jsb, "}");
+  js_builder_line(jsb, "machine.context = { ...machine.context, %s: machine.context.%s.slice(-%s) };", clear->key, clear->key,
+    clear->keep);
+  printer_print_view_assign(printer, clear->key, 0);
+  js_builder_close(jsb, "}");
+}
+
+// append(key, each(source, spawn(x))): a machine for each element of the
+// array, made and started in order, added to the end of the list, and
+// their views to the end of the view's.
+static void add_each_call(Printer* printer, SpawnExpression* spawn) {
+  JSBuilder* jsb = printer->jsb;
+  js_builder_add_str(jsb, "(");
+  add_value(printer, spawn->each);
+  js_builder_add_str(jsb, " ?? []).map(item => ");
+  printer_add_spawn_call(printer, spawn, true);
+  js_builder_add_str(jsb, ")");
+}
+
+static void print_each(Printer* printer, AssignExpression* assign, SpawnExpression* spawn) {
+  JSBuilder* jsb = printer->jsb;
+  ViewNode* end = printer_view_list_end(printer, assign->key);
+  if(end == NULL) {
+    // No view to add them to: an append's shape, with them all.
+    js_builder_open(jsb, "machine.context = {");
+    js_builder_line(jsb, "...machine.context,");
+    js_builder_open(jsb, "%s: [", assign->key);
+    // There need be no list yet.
+    js_builder_line(jsb, "...(machine.context.%s ?? []),", assign->key);
+    js_builder_add_indent(jsb);
+    js_builder_add_str(jsb, "...");
+    add_each_call(printer, spawn);
+    js_builder_add_str(jsb, "\n");
+    js_builder_close(jsb, "]");
+    js_builder_close(jsb, "};");
+    // What of the view shows the list, through a path of it.
+    printer_print_view_assign(printer, assign->key, 0);
+    return;
+  }
+  // They are kept, to add their views.
+  js_builder_open(jsb, "{");
+  js_builder_add_indent(jsb);
+  js_builder_add_str(jsb, "const added = ");
+  add_each_call(printer, spawn);
+  js_builder_add_str(jsb, ";\n");
+  // There need be no list yet.
+  js_builder_line(jsb, "machine.context = { ...machine.context, %s: [...(machine.context.%s ?? []), ...added] };", assign->key,
+    assign->key);
+  js_builder_open(jsb, "for(const %s of added) {", printer->actor);
+  js_builder_line(jsb, "%s.before(...%s.%s);", end->var, printer->actor, printer->nodes);
+  js_builder_close(jsb, "}");
+  // What else of the view shows the list, through a path of it.
+  printer_print_view_assign(printer, assign->key, 0);
+  js_builder_close(jsb, "}");
+}
+
 // One assign of a run, into the run's copy of the context.
 static void print_assign(Printer* printer, AssignExpression* assign) {
   JSBuilder* jsb = printer->jsb;
@@ -407,9 +499,20 @@ static void print_assign_alone(Printer* printer, AssignExpression* assign) {
   printer_print_view_assign(printer, assign->key, 0);
 }
 
+// Whether an assign is an append of each(...), which is printed on its
+// own, never in a run: it adds a number of machines known only when it
+// runs.
+static bool is_each(const AssignExpression* assign) {
+  return assign->value != NULL && assign->value->type == EXPRESSION_SPAWN && ((SpawnExpression*)assign->value)->each != NULL;
+}
+
+// The assign an action is, if it can be part of a run.
 static AssignExpression* action_assign(Printer* printer, TransitionAction* action) {
   Expression* expression = printer_action_expression(printer, action);
-  return expression != NULL && expression->type == EXPRESSION_ASSIGN ? (AssignExpression*)expression : NULL;
+  if(expression == NULL || expression->type != EXPRESSION_ASSIGN || is_each((AssignExpression*)expression)) {
+    return NULL;
+  }
+  return (AssignExpression*)expression;
 }
 
 /*
@@ -541,6 +644,16 @@ static void print_action(Printer* printer, Expression* expression) {
       print_remove(printer, (RemoveExpression*)expression);
       break;
     }
+    case EXPRESSION_CLEAR: {
+      print_clear(printer, (ClearExpression*)expression);
+      break;
+    }
+    case EXPRESSION_ASSIGN: {
+      // An append of each(...); every other assign is printed in a run.
+      AssignExpression* assign = (AssignExpression*)expression;
+      print_each(printer, assign, (SpawnExpression*)assign->value);
+      break;
+    }
     case EXPRESSION_ACTION: {
       print_call(printer, ((ActionExpression*)expression)->ref, "actions");
       break;
@@ -581,7 +694,8 @@ bool printer_action_takes_event(Printer* printer, TransitionAction* action) {
   if(expression->type == EXPRESSION_ASSIGN) {
     AssignExpression* assign = (AssignExpression*)expression;
     if(assign->value != NULL && assign->value->type == EXPRESSION_SPAWN) {
-      return printer_spawn_takes_event((SpawnExpression*)assign->value);
+      SpawnExpression* spawn = (SpawnExpression*)assign->value;
+      return printer_spawn_takes_event(spawn) || (spawn->each != NULL && value_takes_event(spawn->each));
     }
     return assign->value == NULL || value_takes_event(assign->value);
   }
@@ -590,6 +704,9 @@ bool printer_action_takes_event(Printer* printer, TransitionAction* action) {
   }
   if(expression->type == EXPRESSION_REMOVE) {
     return value_takes_event(((RemoveExpression*)expression)->value);
+  }
+  if(expression->type == EXPRESSION_CLEAR) {
+    return false;
   }
   return true;
 }

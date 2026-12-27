@@ -139,3 +139,13 @@ machine invoker {
     }
   }
 }
+
+// A spawn in each(...) is checked as any other is.
+machine deck {
+  initial state idle {
+    deal => append(cards, each(event.data, spawn(card) {
+      title = item.title
+      colour = item.colour
+    }))
+  }
+}

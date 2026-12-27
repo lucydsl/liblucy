@@ -44,6 +44,10 @@ RemoveExpression* expression_create_remove(Arena* arena) {
   return (RemoveExpression*)create_expression(arena, EXPRESSION_REMOVE, sizeof(RemoveExpression));
 }
 
+ClearExpression* expression_create_clear(Arena* arena) {
+  return (ClearExpression*)create_expression(arena, EXPRESSION_CLEAR, sizeof(ClearExpression));
+}
+
 SymbolExpression* expression_create_symbol(Arena* arena) {
   return (SymbolExpression*)create_expression(arena, EXPRESSION_SYMBOL, sizeof(SymbolExpression));
 }

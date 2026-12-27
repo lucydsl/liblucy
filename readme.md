@@ -62,6 +62,7 @@ Lucy names values; it never computes them. Wherever a value goes (the second arg
 - a literal: a string, `'text'` or `"text"`, with JavaScript's `\n`, `\t`, `\\`, `\'` and `\"` escapes; a number, `0`, `-1`, `2.5`; `true`, `false` or `null`;
 - a path: `event.data`, `context.key`, or deeper, `event.data.user.name`, `context.user.name`. A name after the first may not be there (`event.data?.user?.name` in the output), and then the value is `undefined`;
 - `self` (the machine) or `parent` (its parent);
+- in the block of a spawn in an `each`, `item`, the element, or a path from it, `item.message` (see [Lists of machines](#lists-of-machines));
 - a function, from `use` or a `:symbol` in `assigns`, called with `(context, event)`.
 
 ```lucy
@@ -137,8 +138,31 @@ machine todoList {
 - `append(key, spawn(...))` adds the new machine to the list in `context[key]`, which need not exist yet. The list, like the context, is replaced and not changed.
 - `remove(key, value)` stops the machine and takes it out of the list, if it is in it; if it isn't, nothing happens. The value is a path: `event.data`, `context.key`, or deeper.
 - `stop()` stops every machine in the list. A machine that reaches a final state stays in the list until it is removed.
-- `append` and `remove` are keywords where an action goes, so a state can't be called either and be a transition's target. An event still can.
-- The compiler warns about a key that `assign` spawns into and `append` adds to, and about a `send` to a key that holds a list.
+
+A list can also be emptied, trimmed, and made from an array:
+
+```lucy
+use './host.js' { diagnosticsOf }
+
+machine report {
+  initial state ready {
+    compiled => clear(problems) => append(problems, each(diagnosticsOf, spawn(problem) {
+      where = item.line
+      text = item.message
+    }))
+    logged => append(log, spawn(entry) { text = event.data }) => trim(log, 200)
+    fixed => clear(problems)
+  }
+}
+```
+
+- `clear(key)` stops every machine in the list and leaves it empty.
+- `trim(key, count)` keeps the last `count` machines, the newest, and stops the rest. The count is a whole number above 0, written in the source.
+- `append(key, each(source, spawn(machine) { ... }))` makes and starts a machine for each element of an array, in order, and adds them to the end of the list. The source is a path (`context.items`, `event.data`) or a function, from `use` or a `:symbol` in `assigns`, called with `(context, event)`; if it isn't there, nothing is added. In the spawn's block, `item` is the element, and `item.message` a path from it (`item?.a?.b` past the first name, as for `event.data`). A function in the block is still called with the context and the event, not the element.
+- Replacing a list is `clear`, then `append`. An `each` that runs again adds again.
+- A list is changed only by these and `remove`, which stop what they take out: `assign` of a value to a key that `append` fills is an error, as are `clear` and `trim` of a key nothing appends to.
+- `append`, `remove`, `clear` and `trim` are keywords where an action goes, so a state can't be called any of them and be a transition's target. An event still can. `each` is only a keyword in an `append`, and `item` only in the block of the spawn in an `each`.
+- The compiler warns about a key that `assign` spawns into and `append` adds to, and about a `send` to a key that holds a list. A spawn in an `each` is checked for its inputs and symbols as any spawn is.
 
 ## Views
 
@@ -177,7 +201,7 @@ document.body.append(greeter.dom);
 - `{key}` shows a key of the context as text. `attr={key}` binds an attribute to one: `value`, `checked`, `selected` and `indeterminate` are set as properties, and any other is there for `true` and other values, as written, and gone for `false`, `null` and `undefined`.
 - A binding can also be a path from a key, `{user.name}` or `title={user.name}`, which changes when the key is assigned (and, for a list, when `append` or `remove` changes it: `{todos.length}`); a key or a path negated, `hidden={!running}`; or a literal, `{'text'}` or `hidden={true}`, which never changes, so it is part of the markup: text, an attribute as written, a bare attribute for `true`, and none for `false` or `null`. Nothing else: a binding never computes.
 - `on:event={name}` sends the machine the Lucy event `name`, with the DOM event as its data, on any DOM event. Calling `preventDefault` is up to an action.
-- `{key}` where the key is a list of machines with views (`append(key, spawn(x))`) shows their views, in order. `append` adds the new one's nodes at the end and `remove` takes its nodes out; nothing else is touched.
+- `{key}` where the key is a list of machines with views (`append(key, spawn(x))`) shows their views, in order. `append` adds the new one's nodes at the end (an `each`, all of the new ones'), `remove` takes its nodes out, and `clear` and `trim` take out the nodes of each machine they stop; nothing else is touched. On the server, `render()` renders the list as it is, so a list made with `each` as the machine starts is in the HTML.
 - `view(name) { }` in a state is a part of the view, put where the machine's view has `{part(name)}` while the machine is in the state (or one of its children), and taken out when it leaves. A part is made the first time and kept.
 - The markup is parsed into a `<template>` once per module, and each machine clones it. The compiler knows every place a key is assigned, so the text or attribute that shows it is set right after the assign. `machine.dom` is the view, a fragment to attach, and `machine.nodes` its top-level nodes, which stay when attaching empties the fragment. A view needn't have one root element. Whitespace follows JSX's rule: text that is only whitespace with a line break goes, and lines are trimmed and joined with a space.
 - A view is only in the top-level machines of a file, which have names. A machine without a view has no view code.

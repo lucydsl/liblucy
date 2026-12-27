@@ -120,9 +120,16 @@ static void collect_actions(Build* build, TransitionAction* action, const char* 
           bag_add(build, &build->interface->actors, ((SymbolExpression*)target)->name, NULL, event);
         }
         collect_values(build, spawn, event);
+        // The array an each makes its machines from: a :symbol is in the
+        // assigns option, as a value's is.
+        if(spawn->each != NULL && spawn->each->type == EXPRESSION_SYMBOL) {
+          bag_add(build, &build->interface->assigns, ((SymbolExpression*)spawn->each)->name, NULL, event);
+        }
       }
     } else if(expression->type == EXPRESSION_REMOVE) {
       add_key(build, ((RemoveExpression*)expression)->key);
+    } else if(expression->type == EXPRESSION_CLEAR) {
+      add_key(build, ((ClearExpression*)expression)->key);
     } else if(expression->type == EXPRESSION_SEND) {
       SendExpression* send = (SendExpression*)expression;
       // The data it gives: a :symbol is in the assigns option, as a

@@ -1,0 +1,8 @@
+use './host.js' { emptyList }
+
+machine page {
+  initial state open {
+    add => append(items, spawn(page))
+    reset => assign(items, emptyList)
+  }
+}

@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_each_source/input.lucy[0m:3:32
+
+ [1m[31m𝒙[0m[31m each takes the array to make the list from, a path or a function, and a spawn, as in append(problems, each(context.diagnostics, spawn(problem) { text = item.message })).
+
+[0m[1m[37m    1[0m │ machine page {
+[1m[37m    2[0m │   initial state open {
+[1m[37m    3[0m │     load => append(items, each('items', spawn(page)))
+                                       [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

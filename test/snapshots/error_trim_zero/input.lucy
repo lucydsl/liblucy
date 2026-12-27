@@ -1,0 +1,5 @@
+machine page {
+  initial state open {
+    add => append(items, spawn(page)) => trim(items, 0)
+  }
+}

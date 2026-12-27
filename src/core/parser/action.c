@@ -119,6 +119,15 @@ ParseStatus parser_consume_action(Parser* parser) {
           assignment->value = (Expression*)expression;
           break;
         }
+        case KEYWORD_CLEAR:
+        case KEYWORD_TRIM: {
+          ClearExpression* expression = expression_create_clear(parser->arena);
+          if(parse_merge(&status, parser_consume_clear_call(parser, expression, key)) == PARSE_FATAL) {
+            return PARSE_FATAL;
+          }
+          assignment->value = (Expression*)expression;
+          break;
+        }
         default: {
           IdentifierExpression* expression = expression_create_identifier(parser->arena);
           expression->name = identifier;

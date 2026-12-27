@@ -24,6 +24,8 @@ static const struct {
   { "input", KEYWORD_INPUT },
   { "append", KEYWORD_APPEND },
   { "remove", KEYWORD_REMOVE },
+  { "clear", KEYWORD_CLEAR },
+  { "trim", KEYWORD_TRIM },
   { "view", KEYWORD_VIEW },
 };
 
