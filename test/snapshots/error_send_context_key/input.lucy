@@ -1,0 +1,10 @@
+machine child {
+  initial state idle {}
+}
+
+machine page {
+  initial state ready {
+    @entry => assign(link, spawn(child))
+    poke => send(context.link, poke)
+  }
+}

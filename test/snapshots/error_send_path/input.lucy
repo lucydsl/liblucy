@@ -1,0 +1,10 @@
+machine child {
+  initial state idle {}
+}
+
+machine page {
+  initial state ready {
+    @entry => append(children, spawn(child))
+    poke => send(event.data, poke)
+  }
+}
