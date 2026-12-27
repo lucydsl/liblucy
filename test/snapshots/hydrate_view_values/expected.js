@@ -96,7 +96,6 @@ let timerRunningStatusView;
 
 export function createTimer({ context = {}, hydrate } = {}) {
   context = { label: 'Timer', ...context };
-  const nodes = [...hydrate.childNodes];
   const p = hydrate.firstChild.nextSibling;
   const button = p.nextSibling;
   const button2 = button.nextSibling;
@@ -201,7 +200,9 @@ export function createTimer({ context = {}, hydrate } = {}) {
   const machine = {
     state: 'idle',
     context,
-    nodes,
+    get nodes() {
+      return [...hydrate.childNodes];
+    },
     send(event) {
       if(typeof event === 'string') {
         event = { type: event };

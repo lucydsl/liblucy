@@ -374,9 +374,13 @@ static void add_markup(StrBuilder* sb, ViewNode* node) {
   }
 }
 
-// The template's markup as a JavaScript string, in single quotes.
-static const char* markup_string(Printer* printer, ViewNode* nodes) {
+// The template's markup as a JavaScript string, in single quotes. With
+// anchor, a <!> before it marks where the view starts.
+static const char* anchored_markup_string(Printer* printer, ViewNode* nodes, bool anchor) {
   StrBuilder* markup = str_builder_create();
+  if(anchor) {
+    str_builder_add_str(markup, "<!>");
+  }
   add_markup(markup, nodes);
   StrBuilder* sb = str_builder_create();
   str_builder_add_char(sb, '\'');
@@ -391,6 +395,10 @@ static const char* markup_string(Printer* printer, ViewNode* nodes) {
   str_builder_destroy(markup);
   str_builder_destroy(sb);
   return result;
+}
+
+static const char* markup_string(Printer* printer, ViewNode* nodes) {
+  return anchored_markup_string(printer, nodes, false);
 }
 
 // What a walk of a view is for: the factory's own view, or a state's part,
@@ -455,7 +463,14 @@ static const char* node_var_base(Walk* walk, ViewNode* node) {
 
 // The consts that find the nodes the output needs, under parent: each the
 // node before it, or its parent, and a step.
+static void print_walk_from(Walk* walk, const char* first, ViewNode* children);
+
 static void print_walk(Walk* walk, const char* parent, ViewNode* children) {
+  print_walk_from(walk, printer_concat(walk->printer, parent, ".firstChild"), children);
+}
+
+// The same, with first the expression for the first of children.
+static void print_walk_from(Walk* walk, const char* first, ViewNode* children) {
   JSBuilder* jsb = walk->printer->jsb;
   ViewNode* last = NULL;
   for(ViewNode* child = children; child != NULL; child = child->next) {
@@ -466,7 +481,7 @@ static void print_walk(Walk* walk, const char* parent, ViewNode* children) {
   if(last == NULL) {
     return;
   }
-  const char* path = printer_concat(walk->printer, parent, ".firstChild");
+  const char* path = first;
   for(ViewNode* child = children; child != NULL; child = child->next) {
     if(needs_var(child)) {
       if(child->var != NULL) {
@@ -874,7 +889,9 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
 static void print_adopt_setup(Walk* walk, ViewNode* nodes) {
   Printer* printer = walk->printer;
   JSBuilder* jsb = printer->jsb;
-  js_builder_line(jsb, "const %s = [...%s.childNodes];", printer->nodes, printer->hydrate_option);
+  if(!walk->view->live_nodes) {
+    js_builder_line(jsb, "const %s = [...%s.childNodes];", printer->nodes, printer->hydrate_option);
+  }
   print_adopt_walk(walk, printer->hydrate_option, nodes);
   print_adopt_wiring(walk, nodes);
 }
@@ -1195,8 +1212,38 @@ void printer_print_view_setup(Printer* printer, JSMachine* machine) {
   };
   ViewNode* nodes = machine->node->view;
 
+  // A view whose top level has a key's text, a list or a part has top-level
+  // nodes that come and go, so they are read when asked for (home#20).
+  view->live_nodes = false;
+  for(ViewNode* node = nodes; node != NULL; node = node->next) {
+    if(node->type == VIEW_VALUE || node->type == VIEW_PART) {
+      view->live_nodes = true;
+    }
+  }
   if(machine->adopts) {
     print_adopt_setup(&walk, nodes);
+  } else if(view->live_nodes) {
+    // From its first node to its last, which are fixed once the view is
+    // made: a key's text node replaces its marker, and a list's machines
+    // and a part go before theirs, so the last is fixed; but a view that
+    // starts with a list or a part starts with a <!> to mark the start.
+    bool anchor = nodes->type == VIEW_PART || (nodes->type == VIEW_VALUE && shows_list(&lists, nodes));
+    js_builder_line(jsb, "%s ?\?= %s(%s);", view->template_var, printer->template,
+      anchored_markup_string(printer, nodes, anchor));
+    js_builder_line(jsb, "const %s = %s.cloneNode(true);", printer->dom, view->template_var);
+    view->first_var = view_name(printer, view, "first");
+    view->last_var = view_name(printer, view, "last");
+    if(anchor) {
+      js_builder_line(jsb, "const %s = %s.firstChild;", view->first_var, printer->dom);
+      print_walk_from(&walk, printer_concat(printer, view->first_var, ".nextSibling"), nodes);
+    } else {
+      print_walk(&walk, printer->dom, nodes);
+    }
+    print_wiring(&walk, nodes);
+    if(!anchor) {
+      js_builder_line(jsb, "const %s = %s.firstChild;", view->first_var, printer->dom);
+    }
+    js_builder_line(jsb, "const %s = %s.lastChild;", view->last_var, printer->dom);
   } else {
     js_builder_line(jsb, "%s ?\?= %s(%s);", view->template_var, printer->template, markup_string(printer, nodes));
     js_builder_line(jsb, "const %s = %s.cloneNode(true);", printer->dom, view->template_var);

@@ -106,6 +106,13 @@ typedef struct JSView {
   StrMap* slots;
   // The names the view's variables have taken.
   StrSet names;
+  // Its top level has nodes that come and go (a key's text, a list, a
+  // part), so its nodes are a getter: from first to last, the variables
+  // of the view's first and last nodes; or, for a machine that adopts,
+  // its hydrate option's children.
+  bool live_nodes;
+  const char* first_var;
+  const char* last_var;
 } JSView;
 
 // A :symbol a machine's options have to provide.

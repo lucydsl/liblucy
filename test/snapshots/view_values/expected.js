@@ -72,7 +72,6 @@ export function createTimer({ context = {} } = {}) {
   context = { label: 'Timer', ...context };
   timerView ??= template('<h1 title="Say &quot;hi&quot; &amp; go" data-size="3" open><!> &lt;3</h1><p>Running: <!> for <!>, <!> items</p><button type="button">Start</button><button type="button">Stop</button><input type="checkbox"><!><ul><!></ul>42');
   const dom = timerView.cloneNode(true);
-  const nodes = [...dom.childNodes];
   const h1 = dom.firstChild;
   const p = h1.nextSibling;
   const button = p.nextSibling;
@@ -102,6 +101,8 @@ export function createTimer({ context = {} } = {}) {
   for(const actor of context.items ?? []) {
     itemsEnd.before(...actor.nodes);
   }
+  const first = dom.firstChild;
+  const last = dom.lastChild;
   let p2;
   let userText2;
   let runningStatus;
@@ -192,7 +193,16 @@ export function createTimer({ context = {} } = {}) {
     state: 'idle',
     context,
     dom,
-    nodes,
+    get nodes() {
+      const found = [];
+      for(let node = first; node; node = node.nextSibling) {
+        found.push(node);
+        if(node === last) {
+          break;
+        }
+      }
+      return found;
+    },
     send(event) {
       if(typeof event === 'string') {
         event = { type: event };

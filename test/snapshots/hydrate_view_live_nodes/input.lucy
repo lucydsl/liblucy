@@ -1,0 +1,63 @@
+// A view whose top level has a list, a part or a key's text has nodes that
+// come and go, so machine.nodes is read when asked for, from the view's
+// first node to its last (home#20). One that starts with a list or a part
+// starts with a <!> to mark the start.
+use './host.js' { first }
+
+machine item {
+  input text
+  initial state shown {}
+  view {
+    <li>{text}</li>
+  }
+}
+
+// Its view is only a list, and it appends to it as it starts.
+machine items {
+  initial state filling {
+    => append(list, spawn(item) { text = first }) => shown
+  }
+  state shown {
+    more => append(list, spawn(item) { text = 'more' })
+    note => noted
+  }
+  state noted {
+    view(note) {
+      <li>noted</li>
+    }
+  }
+  view {
+    {list}{part(note)}
+  }
+}
+
+// Its view starts with a key's text.
+machine named {
+  input name
+  initial state shown {
+    rename => assign(name, event.data)
+  }
+  view {
+    {name}<b>!</b>
+  }
+}
+
+// Only a part.
+machine parted {
+  initial state on {
+    view(body) { <li>part</li> }
+  }
+  view {
+    {part(body)}
+  }
+}
+
+machine page {
+  initial state ready {
+    @entry => append(lists, spawn(items)) => append(names, spawn(named) { name = 'x' }) => append(parts, spawn(parted))
+    drop => remove(lists, event.data)
+  }
+  view {
+    <ul>{lists}</ul><p>{names}</p><ol>{parts}</ol>
+  }
+}
