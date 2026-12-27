@@ -185,10 +185,52 @@ JSState* printer_resolve_target(Printer* printer, JSState* source, Expression* d
   return resolve_outward(source, dest, NULL);
 }
 
+// Whether state is inside ancestor, at any depth (not ancestor itself).
+static bool is_inside(const JSState* state, const JSState* ancestor) {
+  for(const JSState* above = state->parent; above != NULL; above = above->parent) {
+    if(above == ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/*
+ * The state a transition from source to target stays in, or NULL. A
+ * transition to a state inside the one that handles it (`live.b` from
+ * `live`) is internal, as SCXML's type="internal" and XState's default
+ * are: the handling state isn't left or entered again, only whichever of
+ * its children is active is left, and the target entered. Likewise a
+ * target written through an ancestor (`live.b` from `live.a`) leaves only
+ * what's inside the nearest state that holds both. A transition to the
+ * state itself, or to one of its ancestors, leaves it and enters it again.
+ */
+static JSState* internal_within(JSState* source, JSState* scope, JSState* target) {
+  if(target == NULL || !is_inside(target, scope)) {
+    return NULL;
+  }
+  for(JSState* state = source; state != NULL; state = state->parent) {
+    if(is_inside(target, state)) {
+      return state;
+    }
+  }
+  return NULL;
+}
+
+JSState* printer_transition_within(Printer* printer, JSState* source, Expression* dest) {
+  (void)printer;
+  JSState* scope;
+  JSState* target = resolve_outward(source, dest, &scope);
+  return internal_within(source, scope, target);
+}
+
 JSState* printer_transition_scope(Printer* printer, JSState* source, Expression* dest) {
   (void)printer;
   JSState* scope;
-  resolve_outward(source, dest, &scope);
+  JSState* target = resolve_outward(source, dest, &scope);
+  if(internal_within(source, scope, target) != NULL) {
+    return NULL;
+  }
   return scope;
 }
 
@@ -238,17 +280,21 @@ static void check_target(Printer* printer, JSState* source, TransitionNode* tran
     str_builder_destroy(sb);
     return;
   }
+  // An internal transition stays in within, and leaves and enters only
+  // what's inside it.
+  JSState* within = internal_within(source, scope, target);
+  JSState* stop = within != NULL ? within : scope->parent;
   // A target outside source's level leaves each state on the way out, up
   // to the scope, which can then be left while their timers or invokes
   // are pending.
-  for(JSState* state = source->parent; state != NULL && scope != source; state = state->parent) {
+  for(JSState* state = source->parent; state != NULL && state != stop && scope != source; state = state->parent) {
     state->left_from_inside = true;
     if(state == scope) {
       break;
     }
   }
   bool chain_has_work = false;
-  for(JSState* state = target->parent; state != NULL && state != scope->parent; state = state->parent) {
+  for(JSState* state = target->parent; state != NULL && state != stop; state = state->parent) {
     if(has_own_enter_work(state)) {
       chain_has_work = true;
     }
@@ -257,7 +303,7 @@ static void check_target(Printer* printer, JSState* source, TransitionNode* tran
     return;
   }
   target->flags |= STATE_NEEDS_ENTER;
-  for(JSState* state = target->parent; state != scope->parent; state = state->parent) {
+  for(JSState* state = target->parent; state != stop; state = state->parent) {
     state->flags |= STATE_NEEDS_ENTER | STATE_ENTER_TAKES_CHILD | STATE_ENTER_TAKES_EVENT;
     if(state->initial != NULL) {
       state->initial->flags |= STATE_NEEDS_ENTER;
@@ -379,17 +425,21 @@ static bool promise_needs_exit(JSState* state) {
 
 JSState* printer_enter_point(Printer* printer, JSState* owner, Expression* dest, JSState** target_out) {
   (void)printer;
-  // Entered from the level the target was found at.
-  JSState* target = resolve_outward(owner, dest, &owner);
+  // Entered from the level the target was found at, or for an internal
+  // transition, from inside the state it stays in.
+  JSState* scope;
+  JSState* target = resolve_outward(owner, dest, &scope);
   if(target_out != NULL) {
     *target_out = target;
   }
   if(target == NULL) {
     return NULL;
   }
-  // The state at owner's level that the target is, or is inside.
+  JSState* within = internal_within(owner, scope, target);
+  JSState* level = within != NULL ? within : scope->parent;
+  // The state at that level that the target is, or is inside.
   JSState* top = target;
-  while(top->parent != owner->parent) {
+  while(top->parent != level) {
     top = top->parent;
   }
   // A nested target is entered through its ancestors only when they have
@@ -423,8 +473,14 @@ bool printer_transition_takes_event(Printer* printer, JSState* owner, Transition
   }
   if(transition->dest != NULL) {
     JSState* scope = printer_transition_scope(printer, owner, transition->dest);
-    if((scope->flags & STATE_NEEDS_EXIT) && (scope->flags & STATE_EXIT_TAKES_EVENT)) {
+    if(scope != NULL && (scope->flags & STATE_NEEDS_EXIT) && (scope->flags & STATE_EXIT_TAKES_EVENT)) {
       return true;
+    }
+    JSState* within = scope == NULL ? printer_transition_within(printer, owner, transition->dest) : NULL;
+    for(JSState* child = within != NULL ? within->child : NULL; child != NULL; child = child->next) {
+      if((child->flags & STATE_NEEDS_EXIT) && (child->flags & STATE_EXIT_TAKES_EVENT)) {
+        return true;
+      }
     }
     return printer_enter_takes_event(printer, owner, transition->dest);
   }

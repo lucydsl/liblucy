@@ -120,8 +120,15 @@ void printer_print_transition(Printer* printer, JSState* owner, TransitionNode* 
   if(transition->dest != NULL) {
     // The state the transition leaves: owner, or for a target outside
     // owner's level, its ancestor at that level, whose exit function
-    // exits the active state inside it first.
-    printer_print_exit_call(printer, printer_transition_scope(printer, owner, transition->dest), has_event);
+    // exits the active state inside it first. A transition to a state
+    // inside the one it stays in leaves only that state's active child.
+    JSState* scope = printer_transition_scope(printer, owner, transition->dest);
+    if(scope != NULL) {
+      printer_print_exit_call(printer, scope, has_event);
+    } else {
+      JSState* within = printer_transition_within(printer, owner, transition->dest);
+      printer_print_exit_children(printer, within, has_event);
+    }
   }
   printer_print_actions(printer, transition->action);
   if(transition->dest != NULL) {

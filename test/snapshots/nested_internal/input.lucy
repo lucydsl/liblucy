@@ -1,0 +1,23 @@
+use './host.js' { entered, left, leftA }
+
+machine page {
+  initial state live {
+    @entry => action(entered)
+    @exit => action(left)
+    go => live.b
+    deep => live.b.two
+    reset => live
+
+    machine inner {
+      initial state a {
+        @exit => action(leftA)
+      }
+      state b {
+        machine leaf {
+          initial state one {}
+          state two {}
+        }
+      }
+    }
+  }
+}

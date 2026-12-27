@@ -347,8 +347,15 @@ JSMachine* printer_find_machine(Printer*, const char* name);
  */
 JSState* printer_resolve_target(Printer*, JSState* source, Expression* dest);
 /* The state a transition from source to dest leaves: source, or the
- * ancestor of source at the level dest was found at. */
+ * ancestor of source at the level dest was found at. NULL for an internal
+ * transition, which leaves only what's inside a state it stays in. */
 JSState* printer_transition_scope(Printer*, JSState* source, Expression* dest);
+/* For a transition to a state inside the one that handles it (`live.b`
+ * from `live`), the state it stays in, whose active child it leaves.
+ * NULL for any other transition. */
+JSState* printer_transition_within(Printer*, JSState* source, Expression* dest);
+/* Leave whichever child of state is active, calling its exit function. */
+void printer_print_exit_children(Printer*, JSState* state, bool has_event);
 /* The state that is active when state is entered without saying which of
  * its children to enter: state itself, or its initial child's leaf. */
 JSState* printer_leaf(JSState*);

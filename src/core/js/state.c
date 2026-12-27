@@ -206,13 +206,8 @@ static void print_enter(Printer* printer, JSState* state) {
   js_builder_close(jsb, "}");
 }
 
-static void print_exit(Printer* printer, JSState* state) {
+void printer_print_exit_children(Printer* printer, JSState* state, bool has_event) {
   JSBuilder* jsb = printer->jsb;
-  StateNode* node = state->node;
-  bool has_event = state->flags & STATE_EXIT_TAKES_EVENT;
-  js_builder_open(jsb, "function exit%s(%s) {", state->ident, printer_event_param(printer, has_event));
-
-  // Leave whichever child is active first.
   bool opened = false;
   for(JSState* child = state->child; child != NULL; child = child->next) {
     if(!(child->flags & STATE_NEEDS_EXIT)) {
@@ -233,7 +228,15 @@ static void print_exit(Printer* printer, JSState* state) {
   if(opened) {
     js_builder_close(jsb, "}");
   }
+}
 
+static void print_exit(Printer* printer, JSState* state) {
+  JSBuilder* jsb = printer->jsb;
+  StateNode* node = state->node;
+  bool has_event = state->flags & STATE_EXIT_TAKES_EVENT;
+  js_builder_open(jsb, "function exit%s(%s) {", state->ident, printer_event_param(printer, has_event));
+  // Leave whichever child is active first.
+  printer_print_exit_children(printer, state, has_event);
   if(node->exit != NULL) {
     printer_print_actions(printer, node->exit->action);
   }
