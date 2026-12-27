@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_each_assign/input.lucy[0m:3:27
+
+ [1m[31m𝒙[0m[31m each makes a list of machines, so it goes in an append, as in append(problems, each(context.diagnostics, spawn(problem))). To replace a list, clear it first: clear(problems).
+
+[0m[1m[37m    1[0m │ machine page {
+[1m[37m    2[0m │   initial state open {
+[1m[37m    3[0m │     load => assign(items, each(event.data, spawn(page)))
+                                  [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

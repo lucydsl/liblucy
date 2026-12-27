@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_clear_not_list/input.lucy[0m:4:19
+
+ [1m[31m𝒙[0m[31m clear takes a list of machines, but nothing appends to [item]. A list is made with append(item, spawn(...)).
+
+[0m[1m[37m    2[0m │   initial state open {
+[1m[37m    3[0m │     add => append(items, spawn(page))
+[1m[37m    4[0m │     reset => clear(item)
+                          [1m[31m˄[0m
+[1m[37m    5[0m │   }
+[1m[37m    6[0m │ }
+
+
+Compilation failed!

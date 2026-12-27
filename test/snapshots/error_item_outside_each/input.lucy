@@ -1,0 +1,12 @@
+machine row {
+  input text
+  initial state shown {}
+}
+
+machine page {
+  initial state open {
+    add => append(rows, spawn(row) {
+      text = item.text
+    })
+  }
+}

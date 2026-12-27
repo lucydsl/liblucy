@@ -49,6 +49,7 @@ typedef enum ExpressionType {
   EXPRESSION_MEMBER,     // MemberExpression
   EXPRESSION_LITERAL,    // LiteralExpression
   EXPRESSION_NOT,        // NotExpression
+  EXPRESSION_CLEAR,      // ClearExpression
 } ExpressionType;
 
 // LiteralExpression.kind.
@@ -265,6 +266,8 @@ typedef struct AssignExpression {
   // append(key, spawn(x)): the key holds a list, which the spawned machine
   // is added to. The value is then a SpawnExpression.
   bool append;
+  // Where the key is in the source, for an error about it.
+  size_t key_start;
 } AssignExpression;
 
 // remove(key, value): stop the machine that value refers to and take it
@@ -274,6 +277,17 @@ typedef struct RemoveExpression {
   const char* key;
   Expression* value;
 } RemoveExpression;
+
+// clear(key): stop every machine in the list the key holds and empty it.
+// trim(key, count): keep only the last count of them, stopping the rest.
+typedef struct ClearExpression {
+  Expression expression;
+  const char* key;
+  // Where the key is in the source, for an error about it.
+  size_t key_start;
+  // For trim, the count as written, a whole number above 0. NULL for clear.
+  const char* keep;
+} ClearExpression;
 
 typedef struct GuardExpression {
   Expression expression;
@@ -318,6 +332,11 @@ typedef struct SpawnExpression {
   Expression* target;
   // The inputs given to what is spawned, in a block after the call.
   SpawnField* fields;
+  // each(source, spawn(x) { ... }), in an append: the array to spawn one
+  // machine for each element of, a path or a function. In the block,
+  // `item` is the element: a MemberExpression whose owner is item. NULL
+  // for a spawn of one machine.
+  Expression* each;
 } SpawnExpression;
 
 typedef struct SendExpression {
@@ -342,6 +361,9 @@ typedef struct InvokeExpression {
 // A path: event.data, context.key, or deeper, event.data.done or
 // context.user.name. owner is event or context, and property the first
 // name after it; rest is the names after that, or NULL.
+//
+// In the block of a spawn in each(...), owner can be item, the element:
+// item.message, or item alone, whose property is NULL.
 //
 // As a target, a.b names a nested state, and is only ever two names.
 typedef struct MemberExpression {
@@ -405,6 +427,7 @@ OnExpression* expression_create_on(Arena*);
 SpawnExpression* expression_create_spawn(Arena*);
 SendExpression* expression_create_send(Arena*);
 RemoveExpression* expression_create_remove(Arena*);
+ClearExpression* expression_create_clear(Arena*);
 InvokeExpression* expression_create_invoke(Arena*);
 MemberExpression* expression_create_member(Arena*);
 LiteralExpression* expression_create_literal(Arena*, LiteralKind);

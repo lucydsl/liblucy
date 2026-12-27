@@ -10,6 +10,8 @@
  * - a literal: 'text' or "text", a number (0, -1, 2.5), true, false, null;
  * - a path: event.data, context.key, or deeper, event.data.done;
  * - self, parent;
+ * - in the block of a spawn in each(...), item, the element, or a path
+ *   from it, item.message;
  * - a function, one from `use` or a :symbol, called with the context and
  *   the event.
  *
@@ -131,12 +133,22 @@ LiteralExpression* parser_consume_literal(Parser* parser, TokenType token, const
   }
 }
 
+static const char* const item_help =
+  "item is the element of an each, so a path from it goes only in the block of the spawn in each(...), as in append(rows, each(context.items, spawn(row) { text = item.text })).";
+
 Expression* parser_consume_path(Parser* parser, const char* owner) {
   MemberExpression* member = expression_create_member(parser->arena);
   member->owner = owner;
   bool context = strcmp(owner, "context") == 0;
-  if(!context && strcmp(owner, "event") != 0) {
-    parser_error_back(parser, parser->word_len, path_help);
+  // In the block of a spawn in each(...), item.name is a path from the
+  // element, with any name after it.
+  bool item = strcmp(owner, "item") == 0;
+  if(item && !parser->in_each) {
+    parser_error_back(parser, parser->word_len, item_help);
+    return NULL;
+  }
+  if(!context && !item && strcmp(owner, "event") != 0) {
+    parser_error_back(parser, parser->word_len, parser->in_each ? "A path starts at event.data, context or item, as in item.name or context.user.name." : path_help);
     return NULL;
   }
   PathStep** tail = NULL;
@@ -150,7 +162,7 @@ Expression* parser_consume_path(Parser* parser, const char* owner) {
     }
     const char* name = parser_take_word(parser);
     if(member->property == NULL) {
-      if(!context && strcmp(name, "data") != 0) {
+      if(!context && !item && strcmp(name, "data") != 0) {
         parser_error_back(parser, parser->word_len, path_help);
         return NULL;
       }
@@ -184,6 +196,12 @@ Expression* parser_consume_value(Parser* parser, TokenType token, const char* wo
       LiteralExpression* literal = parser_keyword_literal(parser, word);
       if(literal != NULL) {
         return (Expression*)literal;
+      }
+      if(parser->in_each && strcmp(word, "item") == 0) {
+        // The element itself, a path with nothing after its owner.
+        MemberExpression* member = expression_create_member(parser->arena);
+        member->owner = word;
+        return (Expression*)member;
       }
       IdentifierExpression* identifier = expression_create_identifier(parser->arena);
       identifier->name = word;

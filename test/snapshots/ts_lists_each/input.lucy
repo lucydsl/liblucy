@@ -1,0 +1,43 @@
+// clear(key) stops every machine in a list and empties it; trim(key, n)
+// keeps the newest n and stops the rest. append(key, each(source,
+// spawn(x))) adds a machine for each element of an array, source being a
+// path or a function, and item the element, in the spawn's block.
+use './host.js' { linesOf }
+
+machine line {
+  input text
+  input kind = 'plain'
+  input screen
+
+  initial state shown {}
+}
+
+machine screen {
+  action wipe = clear(lines)
+
+  initial state ready {
+    @entry => append(lines, each(context.opening, spawn(line) {
+      text = item
+      screen = self
+    }))
+    print => append(lines, each(event.data, spawn(line) {
+      text = item.text
+      kind = item.style.kind
+      screen = self
+    })) => trim(lines, 100)
+    load => assign(loading, true) => assign(source, event.data) => clear(lines) => append(lines, each(linesOf, spawn(line) {
+      text = item
+      screen = context.owner
+    })) => assign(loading, false)
+    reset => wipe
+  }
+}
+
+machine history {
+  initial state ready {
+    fill => append(entries, each(:entriesOf, spawn(line) {
+      text = item.text
+      screen = parent
+    }))
+  }
+}

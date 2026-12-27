@@ -1,0 +1,5 @@
+machine page {
+  initial state open {
+    load => append(items, each('items', spawn(page)))
+  }
+}

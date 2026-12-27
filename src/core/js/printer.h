@@ -446,6 +446,9 @@ void printer_print_view_setup(Printer*, JSMachine*);
 void printer_print_view_assign(Printer*, const char* key, size_t appends);
 /* Whether the machine's view shows key as a list of machines. */
 bool printer_view_has_list(Printer*, const char* key);
+/* The node a list of machines' views end at (its var is the marker's
+ * variable), or NULL when the view doesn't show key as a list. */
+ViewNode* printer_view_list_end(Printer*, const char* key);
 /* In a state's enter function, its part put in; in its exit function,
  * taken out. */
 void printer_print_part_enter(Printer*, JSState*);

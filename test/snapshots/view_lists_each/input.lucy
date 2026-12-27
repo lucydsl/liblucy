@@ -1,0 +1,45 @@
+// A list in a view follows each of its operations: clear takes out every
+// machine's nodes, trim the oldest ones', and an append of each(...) adds
+// the new machines' nodes at the end, with nothing compared. A path of the
+// list, {problems.length}, changes with it.
+use './host.js' { diagnosticsOf }
+
+machine problem {
+  input where
+  input text
+
+  initial state shown {}
+
+  view {
+    <li><span class="where">{where}</span> {text}</li>
+  }
+}
+
+machine report {
+  input diagnostics
+
+  initial state ready {
+    @entry => append(problems, each(context.diagnostics, spawn(problem) {
+      where = item.line
+      text = item.message
+    }))
+    compiled => clear(problems) => append(problems, each(diagnosticsOf, spawn(problem) {
+      where = item.line
+      text = item.message
+    }))
+    more => append(problems, each(event.data, spawn(problem) {
+      where = item.line
+      text = item.message
+    })) => trim(problems, 5)
+    log => append(history, each(event.data, spawn(problem) {
+      where = 'log'
+      text = item
+    })) => trim(history, 2)
+    fixed => clear(problems) => clear(history)
+  }
+
+  view {
+    <p class="count">{problems.length} problems</p>
+    <ol>{problems}</ol>
+  }
+}

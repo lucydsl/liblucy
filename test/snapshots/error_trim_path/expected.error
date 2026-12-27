@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_trim_path/input.lucy[0m:3:54
+
+ [1m[31m𝒙[0m[31m trim keeps a number of machines written in the source, as in trim(log, 100). It can't be a path or a function.
+
+[0m[1m[37m    1[0m │ machine page {
+[1m[37m    2[0m │   initial state open {
+[1m[37m    3[0m │     add => append(items, spawn(page)) => trim(items, context.max)
+                                                             [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

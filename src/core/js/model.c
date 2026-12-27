@@ -597,7 +597,7 @@ static const char* const output_names[] = {
   "promise", "data", "error", "child", "actions", "assigns", "context",
   "delays", "guards", "services", "busy", "queue", "run", "parent", "actor",
   "dom", "nodes", "template", "attr", "escape", "render", "hydrate",
-  "claimText", "clearRegion", "node", "part", NULL
+  "claimText", "clearRegion", "node", "part", "added", "item", NULL
 };
 
 static bool is_import(Printer* printer, const char* name) {

@@ -143,6 +143,8 @@ typedef struct Actors {
   StrSet lists;
   // The keys of lists, in order.
   StringList list_keys;
+  // The keys an error about a list was reported for, so it is once each.
+  StrSet reported;
 } Actors;
 
 // Record what each assign(key, spawn(name)) and append(key, spawn(name))
@@ -182,8 +184,34 @@ static void collect_spawn(Printer* printer, JSMachine* machine, JSState* state, 
 
 static void check_action(Printer* printer, JSMachine* machine, JSState* state, JSEvent* event, Expression* expression, void* data) {
   Actors* actors = data;
+  if(expression->type == EXPRESSION_CLEAR) {
+    // Only append fills a list, so a key nothing appends to holds none.
+    ClearExpression* clear = (ClearExpression*)expression;
+    if(!str_set_contains(&actors->lists, clear->key) && str_set_add(&actors->reported, clear->key)) {
+      StrBuilder* sb = str_builder_create();
+      str_builder_add_format(sb, "%s takes a list of machines, but nothing appends to [%s]. A list is made with append(%s, spawn(...)).",
+        clear->keep != NULL ? "trim" : "clear", clear->key, clear->key);
+      printer_error_at(printer, clear->key_start, str_builder_peek(sb));
+      str_builder_destroy(sb);
+    }
+    return;
+  }
   if(expression->type == EXPRESSION_ASSIGN) {
     AssignExpression* assign = (AssignExpression*)expression;
+    // A list is changed only by its operations, which stop the machines
+    // they take out and change the view. Assigning over it would do
+    // neither.
+    bool spawns = assign->value != NULL && assign->value->type == EXPRESSION_SPAWN;
+    if(!assign->append && !spawns && str_set_contains(&actors->lists, assign->key) &&
+       str_set_add(&actors->reported, assign->key)) {
+      StrBuilder* sb = str_builder_create();
+      str_builder_add_format(sb,
+        "[%s] holds a list of machines, which assign can't replace: the machines would keep running and the view wouldn't change. Empty it with clear(%s), then append(%s, ...) what it should hold.",
+        assign->key, assign->key, assign->key);
+      printer_error_at(printer, assign->key_start, str_builder_peek(sb));
+      str_builder_destroy(sb);
+      return;
+    }
     if(assign->value == NULL && event != NULL && event->type == NULL) {
       printer_warn_state(printer, state,
         "assign(%s) in state [%s] stores the data of event [%s], which is declared without any.\n",
@@ -256,6 +284,7 @@ void printer_check_events(Printer* printer, JSMachine* machine) {
   str_set_init(&actors.singles, printer->arena);
   str_set_init(&actors.lists, printer->arena);
   string_list_init(&actors.list_keys, printer->arena);
+  str_set_init(&actors.reported, printer->arena);
   visit_machine(printer, machine, collect_spawn, &actors);
   for(StringListIterator it = string_list_iterator(&actors.list_keys); string_list_next(&it);) {
     if(str_set_contains(&actors.singles, it.node->value)) {

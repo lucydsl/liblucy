@@ -1,0 +1,5 @@
+machine page {
+  initial state open {
+    load => assign(items, each(event.data, spawn(page)))
+  }
+}

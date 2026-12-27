@@ -1090,8 +1090,12 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
 }
 
 bool printer_view_has_list(Printer* printer, const char* key) {
+  return printer_view_list_end(printer, key) != NULL;
+}
+
+ViewNode* printer_view_list_end(Printer* printer, const char* key) {
   JSView* view = printer->machine != NULL ? printer->machine->view : NULL;
-  return view != NULL && str_map_get(view->lists, key) != NULL;
+  return view != NULL && view->lists != NULL ? str_map_get(view->lists, key) : NULL;
 }
 
 void printer_print_part_enter(Printer* printer, JSState* state) {

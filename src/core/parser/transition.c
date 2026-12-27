@@ -300,6 +300,13 @@ ParseStatus parser_consume_transition(Parser* parser) {
             }
             break;
           }
+          case KEYWORD_CLEAR:
+          case KEYWORD_TRIM: {
+            if(parse_merge(&status, parser_consume_inline_clear(parser, transition_node_node, key)) == PARSE_FATAL) {
+              return PARSE_FATAL;
+            }
+            break;
+          }
           default: {
             if(parser_has_guard_name(parser, identifier)) {
               node_transition_add_guard(parser->arena, transition_node, identifier);
