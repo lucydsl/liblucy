@@ -340,7 +340,8 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   js_builder_line(jsb, "context: TContext;");
   if(machine->view != NULL && printer->ssr) {
     // Its view as HTML.
-    js_builder_line(jsb, "render(): string;");
+    // One whose view is options is told the value of the select it's in.
+    js_builder_line(jsb, machine->view->option_param ? "render(selected?: unknown): string;" : "render(): string;");
   } else if(machine->view != NULL) {
     // Its view, to attach, and the view's top-level nodes. One that
     // adopts the server's nodes has only those.

@@ -200,6 +200,13 @@ void printer_prepare_views(Printer* printer) {
       view->template_var = printer_free_name(printer, printer_concat(printer, machine->name, "View"));
       find_slots(printer, view, node->view);
       find_bound_attributes(printer, node->view);
+      for(ViewNode* top = node->view; top != NULL; top = top->next) {
+        if(top->type == VIEW_ELEMENT && (strcmp(top->name, "option") == 0 || strcmp(top->name, "optgroup") == 0)) {
+          view->option_param = true;
+          // It marks its option with the helper.
+          printer->needs_attr = printer->needs_attr || printer->ssr;
+        }
+      }
       machine->view = view;
     }
     prepare_parts(printer, machine, machine->states);
@@ -990,8 +997,11 @@ typedef struct Render {
   StrSet* lists;
   bool in_part;
   // Inside a <select value={key}>, what it reads, as JavaScript: its
-  // options are marked selected by it.
+  // options are marked selected by it. In a machine whose view is
+  // options, the parameter of its render() that a list in a select
+  // passes, which is undefined otherwise: selected_param says so.
   const char* selected;
+  bool selected_param;
 } Render;
 
 // A string as a JavaScript string literal, in single quotes.
@@ -1153,7 +1163,9 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
         if(chosen) {
           const char* option = option_value(printer, node);
           if(option != NULL) {
-            str_builder_add_format(sb, "${%s('selected', String(%s ?? '') === %s)}", printer->attr, render->selected, option);
+            str_builder_add_format(sb, "${%s('selected', %s%sString(%s ?? '') === %s)}", printer->attr,
+              render->selected_param ? render->selected : "", render->selected_param ? " !== undefined && " : "",
+              render->selected, option);
           }
         }
         str_builder_add_char(sb, '>');
@@ -1166,12 +1178,20 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
             // parser drops, so that one the value starts with is kept.
             str_builder_add_format(sb, "\\n${%s(%s)}", printer->escape, value);
           } else {
+            // What chooses the options inside: the select's value, or for
+            // an optgroup, what chooses it; nothing else.
             const char* outer = render->selected;
+            bool outer_param = render->selected_param;
             if(value != NULL) {
               render->selected = value;
+              render->selected_param = false;
+            } else if(strcmp(node->name, "optgroup") != 0) {
+              render->selected = NULL;
+              render->selected_param = false;
             }
             add_render(render, sb, node->child);
             render->selected = outer;
+            render->selected_param = outer_param;
           }
           str_builder_add_format(sb, "</%s>", node->name);
         }
@@ -1189,8 +1209,9 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
           str_builder_add_str(sb, "<!--[-->");
         }
         if(shows_list(render->lists, node)) {
-          str_builder_add_format(sb, "${(machine.context.%s ?? []).map(%s => %s.%s()).join('')}",
-            node->name, printer->actor, printer->actor, "render");
+          // In a select, each machine is told its value, to mark its option.
+          str_builder_add_format(sb, "${(machine.context.%s ?? []).map(%s => %s.%s(%s)).join('')}",
+            node->name, printer->actor, printer->actor, "render", render->selected != NULL ? render->selected : "");
         } else {
           str_builder_add_format(sb, "${%s(%s)}", printer->escape,
             binding_value(printer, "machine.context", node->name, node->path, node->negate));
@@ -1227,11 +1248,20 @@ static void print_render(Printer* printer, JSMachine* machine) {
     .machine = machine,
     .lists = &lists,
   };
+  if(machine->view->option_param) {
+    render.selected = "selected";
+    render.selected_param = true;
+  }
   StrBuilder* sb = str_builder_create();
   add_render(&render, sb, machine->node->view);
   JSBuilder* jsb = printer->jsb;
   js_builder_line(jsb, "// The view as HTML, from the machine's state and context now.");
-  js_builder_open(jsb, "function %s()%s {", printer->render, printer->ts ? ": string" : "");
+  if(machine->view->option_param) {
+    js_builder_line(jsb, "// In a select's list, selected is the select's value.");
+    js_builder_open(jsb, "function %s(selected%s)%s {", printer->render, printer->ts ? "?: unknown" : "", printer->ts ? ": string" : "");
+  } else {
+    js_builder_open(jsb, "function %s()%s {", printer->render, printer->ts ? ": string" : "");
+  }
   js_builder_line(jsb, "return `%s`;", str_builder_peek(sb));
   js_builder_close(jsb, "}");
   js_builder_blank(jsb);

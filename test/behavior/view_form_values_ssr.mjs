@@ -1,9 +1,29 @@
 // On a server, value={key} on a textarea is its text, since a textarea
 // reads no value attribute, and on a select it marks the option with that
 // value selected: by its value attribute, or else its text (home#22).
+// Options that a list's machines render are told the select's value, to
+// mark their own.
 export const target = 'ssr';
 
 export const source = `
+machine choice {
+  input value
+  initial state shown {}
+  view {
+    <option value={value}>{value}</option>
+  }
+}
+
+machine picker {
+  input picked
+  initial state ready {
+    @entry => append(choices, spawn(choice) { value = 'a' }) => append(choices, spawn(choice) { value = 'b' })
+  }
+  view {
+    <select value={picked}><option value="">None</option>{choices}</select>
+  }
+}
+
 machine note {
   input text
   input size
@@ -51,4 +71,9 @@ export default function run({ mod, assert }) {
   note.send({ type: 'pick', data: null });
   assert.ok(note.render().startsWith('<textarea>\n</textarea><select><option value="s">Small</option>'),
     'null shows nothing, and selects nothing');
+
+  const picker = mod.createPicker({ context: { picked: 'b' } }).start();
+  assert.equal(picker.render(), '<select><option value="">None</option><option value="a">a</option><option value="b" selected>b</option></select>',
+    "a list's machine marks its own option");
+  assert.equal(picker.context.choices[1].render(), '<option value="b">b</option>', 'and on its own, nothing');
 }

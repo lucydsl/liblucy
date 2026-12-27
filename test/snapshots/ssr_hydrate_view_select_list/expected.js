@@ -16,8 +16,9 @@ function attr(name, value) {
 
 export function createExampleOption({ context = {} } = {}) {
   // The view as HTML, from the machine's state and context now.
-  function render() {
-    return `<option${attr('value', machine.context.value ?? '')}><!--[-->${escape(machine.context.title)}<!--]--></option>`;
+  // In a select's list, selected is the select's value.
+  function render(selected) {
+    return `<option${attr('value', machine.context.value ?? '')}${attr('selected', selected !== undefined && String(selected ?? '') === String(machine.context.value ?? ''))}><!--[-->${escape(machine.context.title)}<!--]--></option>`;
   }
 
   const listeners = new Set();
@@ -61,7 +62,7 @@ export function createExampleOption({ context = {} } = {}) {
 export function createPicker({ context = {} } = {}) {
   // The view as HTML, from the machine's state and context now.
   function render() {
-    return `<select><!--[-->${(machine.context.examples ?? []).map(actor => actor.render()).join('')}<!--]--></select>`;
+    return `<select><!--[-->${(machine.context.examples ?? []).map(actor => actor.render(machine.context.example)).join('')}<!--]--></select>`;
   }
 
   const listeners = new Set();

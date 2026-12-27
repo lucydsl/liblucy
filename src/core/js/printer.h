@@ -117,6 +117,10 @@ typedef struct JSView {
   bool live_nodes;
   const char* first_var;
   const char* last_var;
+  // Its top level has an <option> (or <optgroup>), so on a server its
+  // render() takes the value of the <select value={key}> it is in, from
+  // the machine whose list it is in, and marks its option selected by it.
+  bool option_param;
 } JSView;
 
 // A :symbol a machine's options have to provide.
