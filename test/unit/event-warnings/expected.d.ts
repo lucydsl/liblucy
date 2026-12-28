@@ -14,11 +14,11 @@ export interface KidEvents {
 export type KidEventName = keyof KidEvents;
 export type KidEvent = KidEvents[KidEventName];
 
-export interface CreateKidOptions<TContext extends Record<string, any>> {
-  context?: TContext;
+export interface CreateKidOptions<TContext extends Record<string, any> = Record<string, any>> {
+  context?: Partial<TContext>;
 }
 
-export interface KidMachine<TContext extends Record<string, any>> {
+export interface KidMachine<TContext extends Record<string, any> = Record<string, any>> {
   state: KidState;
   context: TContext;
   send(event: KidEvent | 'unused' | 'pong'): void;
@@ -38,11 +38,11 @@ export type ParentEventName = keyof ParentEvents;
 export type ParentEvent = ParentEvents[ParentEventName];
 export type ParentContextKey = 'child' | 'last';
 
-export interface CreateParentOptions<TContext extends Record<ParentContextKey, any>> {
-  context?: TContext;
+export interface CreateParentOptions<TContext extends Record<ParentContextKey, any> = Record<ParentContextKey, any>> {
+  context?: Partial<TContext>;
 }
 
-export interface ParentMachine<TContext extends Record<ParentContextKey, any>> {
+export interface ParentMachine<TContext extends Record<ParentContextKey, any> = Record<ParentContextKey, any>> {
   state: ParentState;
   context: TContext;
   send(event: ParentEvent | 'stop'): void;
@@ -61,11 +61,11 @@ export interface QuietEvents {
 export type QuietEventName = keyof QuietEvents;
 export type QuietEvent = QuietEvents[QuietEventName];
 
-export interface CreateQuietOptions<TContext extends Record<string, any>> {
-  context?: TContext;
+export interface CreateQuietOptions<TContext extends Record<string, any> = Record<string, any>> {
+  context?: Partial<TContext>;
 }
 
-export interface QuietMachine<TContext extends Record<string, any>> {
+export interface QuietMachine<TContext extends Record<string, any> = Record<string, any>> {
   state: QuietState;
   context: TContext;
   send(event: QuietEvent | 'ping'): void;
@@ -80,11 +80,11 @@ export type TellerState = 'idle';
 export type TellerEventName = 'one' | 'two' | 'three';
 export type TellerContextKey = 'kid';
 
-export interface CreateTellerOptions<TContext extends Record<TellerContextKey, any>, TEvent extends { type: TellerEventName }> {
-  context?: TContext;
+export interface CreateTellerOptions<TContext extends Record<TellerContextKey, any> = Record<TellerContextKey, any>, TEvent extends { type: TellerEventName } = { type: TellerEventName }> {
+  context?: Partial<TContext>;
 }
 
-export interface TellerMachine<TContext extends Record<TellerContextKey, any>, TEvent extends { type: TellerEventName }> {
+export interface TellerMachine<TContext extends Record<TellerContextKey, any> = Record<TellerContextKey, any>, TEvent extends { type: TellerEventName } = { type: TellerEventName }> {
   state: TellerState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;
@@ -99,11 +99,11 @@ export type KeeperState = 'idle';
 export type KeeperEventName = 'add' | 'tell' | 'both' | 'one' | 'poke';
 export type KeeperContextKey = 'many' | 'mixed';
 
-export interface CreateKeeperOptions<TContext extends Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName }> {
-  context?: TContext;
+export interface CreateKeeperOptions<TContext extends Record<KeeperContextKey, any> = Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName } = { type: KeeperEventName }> {
+  context?: Partial<TContext>;
 }
 
-export interface KeeperMachine<TContext extends Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName }> {
+export interface KeeperMachine<TContext extends Record<KeeperContextKey, any> = Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName } = { type: KeeperEventName }> {
   state: KeeperState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

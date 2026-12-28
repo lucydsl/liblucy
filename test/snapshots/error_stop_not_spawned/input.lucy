@@ -1,0 +1,6 @@
+machine m {
+  initial state on {
+    got => assign(link, event.data) => on
+    drop => stop(link) => on
+  }
+}

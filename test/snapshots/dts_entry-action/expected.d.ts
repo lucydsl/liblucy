@@ -1,13 +1,13 @@
 export type MachineState = 'error';
 
-export interface CreateMachineOptions<TContext extends Record<string, any>, TEvent extends { type: string }> {
-  context?: TContext;
+export interface CreateMachineOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }> {
+  context?: Partial<TContext>;
   actions: {
     log: (context: TContext, event: TEvent) => void;
   };
 }
 
-export interface Machine<TContext extends Record<string, any>, TEvent extends { type: string }> {
+export interface Machine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }> {
   state: MachineState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

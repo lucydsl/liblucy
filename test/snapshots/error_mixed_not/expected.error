@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_mixed_not/input.lucy[0m:5:21
+
+ [1m[31m𝒙[0m[31m ! makes true or false, which an attribute's text would show as the word. Bind the whole attribute, as in hidden={!open}, or assign the text to a key.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <p class="panel {!open}">Hi</p>
+                            [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_stop_context_key/input.lucy[0m:8:18
+
+ [1m[31m𝒙[0m[31m stop takes the key that holds the machine: stop(link), not stop(context.link).
+
+[0m[1m[37m    6[0m │   initial state on {
+[1m[37m    7[0m │     @entry => assign(link, spawn(runner))
+[1m[37m    8[0m │     drop => stop(context.link) => on
+                         [1m[31m˄[0m
+[1m[37m    9[0m │   }
+[1m[37m    10[0m│ }
+
+
+Compilation failed!

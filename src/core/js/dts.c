@@ -189,6 +189,47 @@ static const char* input_type(const JSInput* input) {
   return "unknown";
 }
 
+// The machine a factory returns, called name: as the target makes it, or
+// with server, as the ssr target does.
+static void print_machine_interface(Inventory* inventory, JSBuilder* jsb, const char* name, const char* parameters,
+  const char* arguments, bool server) {
+  JSMachine* machine = inventory->machine;
+  const char* prefix = inventory->prefix;
+  js_builder_open(jsb, "export interface %s%s {", name, parameters);
+  if(machine->states != NULL) {
+    js_builder_line(jsb, "state: %sState;", prefix);
+  }
+  js_builder_line(jsb, "context: TContext;");
+  if(machine->view != NULL && server) {
+    // Its view as HTML.
+    // One whose view is options is told the value of the select it's in.
+    js_builder_line(jsb, machine->view->option_param ? "render(selected?: unknown): string;" : "render(): string;");
+  } else if(machine->view != NULL) {
+    // Its view, to attach, and the view's top-level nodes. One that
+    // adopts the server's nodes has only those.
+    if(!machine->adopts) {
+      js_builder_line(jsb, "dom: DocumentFragment;");
+    }
+    js_builder_line(jsb, "nodes: ChildNode[];");
+  }
+  if(machine->has_final) {
+    js_builder_line(jsb, "done: boolean;");
+  }
+  if(is_typed(inventory)) {
+    js_builder_add_indent(jsb);
+    js_builder_add_format(jsb, "send(event: %sEvent", prefix);
+    add_bare_event_names(inventory, jsb);
+    js_builder_add_str(jsb, "): void;\n");
+  } else {
+    js_builder_line(jsb, "send(event: TEvent | TEvent['type']): void;");
+  }
+  js_builder_line(jsb, "subscribe(listener: (machine: %s%s) => void): () => void;", name, arguments);
+  js_builder_line(jsb, "start(): %s%s;", name, arguments);
+  js_builder_line(jsb, "stop(): void;");
+  js_builder_close(jsb, "}");
+  js_builder_blank(jsb);
+}
+
 void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* machine) {
   // Light for `machine light`, Machine for the unnamed machine: LightState,
   // CreateLightOptions, LightMachine; MachineState, CreateMachineOptions,
@@ -221,12 +262,11 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
 
   // The type parameters as they are declared, and as they are passed on.
   // A machine that declares its events has no TEvent.
+  // Each has a default, its constraint, so the types can be named bare.
   StrBuilder* declared = str_builder_create();
-  str_builder_add_str(declared, "<TContext extends ");
-  str_builder_add_str(declared, context_constraint);
+  str_builder_add_format(declared, "<TContext extends %s = %s", context_constraint, context_constraint);
   if(!typed) {
-    str_builder_add_str(declared, ", TEvent extends ");
-    str_builder_add_str(declared, event_constraint);
+    str_builder_add_format(declared, ", TEvent extends %s = %s", event_constraint, event_constraint);
   }
   str_builder_add_str(declared, ">");
   const char* parameters = arena_strdup(arena, str_builder_peek(declared));
@@ -277,18 +317,21 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   }
   js_builder_blank(jsb);
 
+  // The context the machine starts with: any of its keys, as it assigns
+  // the rest itself, and its inputs, which it has to be given.
+  const char* inputs = has_inputs ? printer_concat(printer, printer_concat(printer, " & ", prefix), "Input") : "";
   js_builder_open(jsb, "export interface %s%s {", options_type, parameters);
   if(interface->event_data != NULL) {
     // The context's own type, except that a key set from an event's data
     // has to be able to hold it. Where it can't, the key's type here is
     // the data's, which the caller's value doesn't fit, or never when the
     // value would fit because the key's type is only part of the data's.
-    js_builder_line(jsb, "context%s: { [K in keyof TContext]: K extends keyof %sEventData ? "
+    js_builder_line(jsb, "context%s: { [K in keyof TContext]?: K extends keyof %sEventData ? "
                          "(%sEventData[K] extends TContext[K] ? TContext[K] : "
-                         "TContext[K] extends %sEventData[K] ? never : %sEventData[K]) : TContext[K] };",
-      needs_inputs ? "" : "?", prefix, prefix, prefix, prefix);
+                         "TContext[K] extends %sEventData[K] ? never : %sEventData[K]) : TContext[K] }%s;",
+      needs_inputs ? "" : "?", prefix, prefix, prefix, prefix, inputs);
   } else {
-    js_builder_line(jsb, "context%s: TContext;", needs_inputs ? "" : "?");
+    js_builder_line(jsb, "context%s: Partial<TContext>%s;", needs_inputs ? "" : "?", inputs);
   }
   print_bag(&inventory, jsb, &interface->actions, "actions", "void");
   print_bag(&inventory, jsb, &interface->assigns, "assigns", "unknown");
@@ -333,48 +376,23 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   js_builder_close(jsb, "}");
   js_builder_blank(jsb);
 
-  js_builder_open(jsb, "export interface %s%s {", machine_type, parameters);
-  if(machine->states != NULL) {
-    js_builder_line(jsb, "state: %sState;", prefix);
-  }
-  js_builder_line(jsb, "context: TContext;");
-  if(machine->view != NULL && printer->ssr) {
-    // Its view as HTML.
-    // One whose view is options is told the value of the select it's in.
-    js_builder_line(jsb, machine->view->option_param ? "render(selected?: unknown): string;" : "render(): string;");
-  } else if(machine->view != NULL) {
-    // Its view, to attach, and the view's top-level nodes. One that
-    // adopts the server's nodes has only those.
-    if(!machine->adopts) {
-      js_builder_line(jsb, "dom: DocumentFragment;");
+  print_machine_interface(&inventory, jsb, machine_type, parameters, arguments, printer->ssr);
+  if(machine->view != NULL) {
+    // The machine as the ssr target makes it, with render(), named in the
+    // declarations of every target: a module built for the browser and
+    // the server has the browser's declarations (home#27).
+    const char* server_type = machine->name != NULL ? printer_concat(printer, prefix, "ServerMachine") : "ServerMachine";
+    if(printer->ssr) {
+      js_builder_line(jsb, "export type %s%s = %s%s;", server_type, parameters, machine_type, arguments);
+      js_builder_blank(jsb);
+    } else {
+      print_machine_interface(&inventory, jsb, server_type, parameters, arguments, true);
     }
-    js_builder_line(jsb, "nodes: ChildNode[];");
   }
-  if(machine->has_final) {
-    js_builder_line(jsb, "done: boolean;");
-  }
-  if(typed) {
-    js_builder_add_indent(jsb);
-    js_builder_add_format(jsb, "send(event: %sEvent", prefix);
-    add_bare_event_names(&inventory, jsb);
-    js_builder_add_str(jsb, "): void;\n");
-  } else {
-    js_builder_line(jsb, "send(event: TEvent | TEvent['type']): void;");
-  }
-  js_builder_line(jsb, "subscribe(listener: (machine: %s%s) => void): () => void;", machine_type, arguments);
-  js_builder_line(jsb, "start(): %s%s;", machine_type, arguments);
-  js_builder_line(jsb, "stop(): void;");
-  js_builder_close(jsb, "}");
-  js_builder_blank(jsb);
 
   bool needs_options = printer_interface_needs_options(interface) || needs_inputs || machine->adopts;
-  js_builder_add_format(jsb, "export %s %s<TContext extends %s = %s",
-    machine->name != NULL ? "function" : "default function", machine->factory,
-    context_constraint, context_constraint);
-  if(!typed) {
-    js_builder_add_format(jsb, ", TEvent extends %s = %s", event_constraint, event_constraint);
-  }
-  js_builder_add_format(jsb, ">(options%s: %s%s): %s%s;\n",
+  js_builder_add_format(jsb, "export %s %s%s(options%s: %s%s): %s%s;\n",
+    machine->name != NULL ? "function" : "default function", machine->factory, parameters,
     needs_options ? "" : "?", options_type, arguments, machine_type, arguments);
 }
 

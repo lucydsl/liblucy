@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_stop_not_spawned/input.lucy[0m:4:17
+
+ [1m[31m𝒙[0m[31m stop takes a key that holds a machine this one spawned, but nothing spawns into [link]. A machine is kept with assign(link, spawn(...)).
+
+[0m[1m[37m    2[0m │   initial state on {
+[1m[37m    3[0m │     got => assign(link, event.data) => on
+[1m[37m    4[0m │     drop => stop(link) => on
+                        [1m[31m˄[0m
+[1m[37m    5[0m │   }
+[1m[37m    6[0m │ }
+
+
+Compilation failed!

@@ -1,0 +1,7 @@
+machine m {
+  initial state on {}
+
+  view {
+    <p class="tab {classOf(kind)}">Hi</p>
+  }
+}

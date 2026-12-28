@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_stop_path/input.lucy[0m:3:18
+
+ [1m[31m𝒙[0m[31m stop takes the key that holds a machine this one spawned, as in stop(link). A machine named by a path isn't this one's to stop.
+
+[0m[1m[37m    1[0m │ machine m {
+[1m[37m    2[0m │   initial state on {
+[1m[37m    3[0m │     drop => stop(event.data) => on
+                         [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

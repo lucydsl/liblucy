@@ -98,6 +98,17 @@ typedef struct PathStep {
   struct PathStep* next;
 } PathStep;
 
+// A piece of a mixed attribute, class="cell cell--{status}": text, as its
+// characters (character references decoded), or a key or a path from one,
+// shown as text is.
+typedef struct AttributePart {
+  // The text, or NULL for a binding.
+  const char* text;
+  const char* key;
+  struct PathStep* path;
+  struct AttributePart* next;
+} AttributePart;
+
 // An attribute of an element: `name="value"`, `name`, one bound to a key
 // of the context, `value={name}`, or an event, `on:submit={add}`, which
 // sends the Lucy event when the DOM event fires.
@@ -111,6 +122,9 @@ typedef struct ViewAttribute {
   struct PathStep* path;
   // name={!key}: the key's value negated.
   bool negate;
+  // A quoted value with bindings in it, name="text {key}", as its pieces,
+  // in order; value is then NULL. NULL for any other attribute.
+  AttributePart* parts;
   // For on:name={event}, the DOM event's name and the Lucy event's.
   const char* dom_event;
   const char* event;
@@ -288,6 +302,7 @@ typedef struct RemoveExpression {
 
 // clear(key): stop every machine in the list the key holds and empty it.
 // trim(key, count): keep only the last count of them, stopping the rest.
+// stop(key): stop the one machine the key holds and set the key to null.
 typedef struct ClearExpression {
   Expression expression;
   const char* key;
@@ -295,6 +310,8 @@ typedef struct ClearExpression {
   size_t key_start;
   // For trim, the count as written, a whole number above 0. NULL for clear.
   const char* keep;
+  // For stop, which takes a key that holds one machine, not a list.
+  bool stop;
 } ClearExpression;
 
 typedef struct GuardExpression {

@@ -1,0 +1,10 @@
+machine runner {
+  initial state on {}
+}
+
+machine m {
+  initial state on {
+    @entry => assign(link, spawn(runner))
+    drop => stop(context.link) => on
+  }
+}

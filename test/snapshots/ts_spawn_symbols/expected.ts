@@ -6,14 +6,14 @@ import { log, loadSub } from './util.js';
 export type SubtaskState = 'open' | 'closed';
 export type SubtaskEventName = 'close';
 
-export interface CreateSubtaskOptions<TContext extends Record<string, any>, TEvent extends { type: SubtaskEventName }> {
-  context?: TContext;
+export interface CreateSubtaskOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: SubtaskEventName } = { type: SubtaskEventName }> {
+  context?: Partial<TContext>;
   guards: {
     canClose: (context: TContext, event: Extract<TEvent, { type: 'close' }>) => boolean;
   };
 }
 
-export interface SubtaskMachine<TContext extends Record<string, any>, TEvent extends { type: SubtaskEventName }> {
+export interface SubtaskMachine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: SubtaskEventName } = { type: SubtaskEventName }> {
   state: SubtaskState;
   context: TContext;
   done: boolean;
@@ -93,8 +93,8 @@ export interface TodoItemInput {
   title: unknown;
 }
 
-export interface CreateTodoItemOptions<TContext extends Record<TodoItemContextKey, any> & TodoItemInput, TEvent extends { type: TodoItemEventName }> {
-  context: TContext;
+export interface CreateTodoItemOptions<TContext extends Record<TodoItemContextKey, any> & TodoItemInput = Record<TodoItemContextKey, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
+  context: Partial<TContext> & TodoItemInput;
   actions: {
     log: (context: TContext, event: Extract<TEvent, { type: 'remove' }>) => void;
   };
@@ -113,7 +113,7 @@ export interface CreateTodoItemOptions<TContext extends Record<TodoItemContextKe
   };
 }
 
-export interface TodoItemMachine<TContext extends Record<TodoItemContextKey, any> & TodoItemInput, TEvent extends { type: TodoItemEventName }> {
+export interface TodoItemMachine<TContext extends Record<TodoItemContextKey, any> & TodoItemInput = Record<TodoItemContextKey, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
   state: TodoItemState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;
@@ -251,8 +251,8 @@ export type TodoListState = 'ready';
 export type TodoListEventName = 'add' | 'only';
 export type TodoListContextKey = 'todos' | 'one';
 
-export interface CreateTodoListOptions<TContext extends Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName }> {
-  context?: TContext;
+export interface CreateTodoListOptions<TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }> {
+  context?: Partial<TContext>;
   assigns: {
     reasonFor: (context: any, event: any) => unknown;
   };
@@ -265,7 +265,7 @@ export interface CreateTodoListOptions<TContext extends Record<TodoListContextKe
   };
 }
 
-export interface TodoListMachine<TContext extends Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName }> {
+export interface TodoListMachine<TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }> {
   state: TodoListState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

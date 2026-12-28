@@ -19,11 +19,11 @@ machine.stop();
 ```
 
 - `createMachine({ context, actions, guards, assigns, delays, services })`: the options supply what the Lucy source names with `:symbols`, each called as `(context, event)`; a `services` entry returns a promise for `invoke(:name)`, and for `spawn(:name)` is called with `{ parent }` and returns an unstarted machine. Only the options a machine uses are read.
-- A machine that uses `send(parent, event)` sends to whatever created it: the machine that spawned or invoked it, or the `parent` option (anything with a `send`) when you create it yourself. Without a parent the send does nothing. An imported factory given to `spawn` is called with `{ parent }` too. Spawning into a context key that already holds a machine stops that one first.
+- A machine that uses `send(parent, event)` sends to whatever created it: the machine that spawned or invoked it, or the `parent` option (anything with a `send`) when you create it yourself. Without a parent the send does nothing. An imported factory given to `spawn` is called with `{ parent }` too. Spawning into a context key that already holds a machine stops that one first. `stop(key)` stops the machine a key holds and sets the key to `null` (see [below](#lists-of-machines)).
 - `state` is the current state's name, or a dotted path such as `'red.walk'` inside a nested machine. `context` is a plain object, replaced (not mutated) by assigns: each one on its own makes a new object, and two or more in a row make one between them, each seeing the ones before it. `done` becomes `true` when a final state is entered.
 - A transition leaves its state and enters its target, running their exit and entry actions, except where the target is inside the state that handles it: `go => live.b` in `live` (or a target at any depth, `live.b.two`) stays in `live`, without its exit or entry actions, and its timers and invoke carry on; only the state active inside it is left. This is SCXML's internal transition, and XState's default. A target written through an ancestor (`live.b` from `live.a`) likewise stays in the nearest state that holds both. A transition to the state itself, or to one of its ancestors, leaves it and enters it again.
 - `send(event)` takes a type or an `{ type, data }` object and runs the transition at once. An event sent while the machine is handling another (from an action, a listener, or an actor it sent to) is queued: it is handled after that transition and its notification, in order, before the outermost `send` returns. If a transition throws, the queue is dropped and the error reaches the caller. A machine that calls no code of its own has no queue. `subscribe(listener)` calls the listener with the machine after each change and returns an unsubscribe function. `start()` enters the initial state (entry actions, timers, invokes) and returns the machine; `stop()` clears timers, drops pending invokes, stops invoked and spawned children, and clears the listeners.
-- Every module comes with a `.d.ts` that types each factory's options and the machine it returns: `lucyc --out-file toggle.js` writes `toggle.d.ts` beside it, and `compile()` returns it as `dts`.
+- Every module comes with a `.d.ts` that types each factory's options and the machine it returns: `lucyc --out-file toggle.js` writes `toggle.d.ts` beside it, and `compile()` returns it as `dts`. `TContext` is the type of the whole context, but the `context` a machine is created with is partial, as it assigns the rest itself: `createClock({ context: {} })` type-checks (inputs without a default are still required). When the whole context is given, `TContext` is inferred from it; when only part is, each key is `any`, unless `TContext` is given as a type argument. Every type parameter has a default, so a machine's type can be named bare: `const clocks: ClockMachine[]`.
 - Errors fail the compile; warnings don't. Each says where in the file it is, where it's about one place: `lucyc` prints a warning as `light.lucy:9:14: State [on] is final, so its transitions are never taken.`. `compile()` prints them as `lucyc` does, and returns the warnings as `warnings`, each with its `message`, `line` and `column`; `{ print: false }` stops it printing them, for a tool that reports them itself. A compile that fails throws, with the errors and warnings in the error's `diagnostics`.
 - `lucyc --ts` (and `compile(source, filename, { format: 'ts' })`, which returns `ts`) compiles to one TypeScript module instead: the same code with those types in it. Its syntax is erasable, so Node runs it as it is. The types are those of the factories; the code inside them is marked `// @ts-nocheck`, as it is generated and uses `any` for the events.
 
@@ -140,6 +140,22 @@ machine todoList {
 - `remove(key, value)` stops the machine and takes it out of the list, if it is in it; if it isn't, nothing happens. The value is a path: `event.data`, `context.key`, or deeper.
 - `stop()` stops every machine in the list. A machine that reaches a final state stays in the list until it is removed.
 
+A machine kept in a key with `assign(key, spawn(...))` is stopped with `stop(key)`, which also sets the key to `null`:
+
+```lucy
+machine console {
+  initial state running {
+    @entry => assign(link, spawn(runner))
+    exit => stop(link) => idle
+  }
+  state idle {}
+}
+```
+
+- A key that holds nothing is only set to `null`. Whatever shows the key in a view through a path (`{link.state}`) is set again, as after an assign.
+- The key must be one the machine spawns into. `stop` of a list (use `remove` or `clear`), of a key nothing spawns into, of `context.link` (write `stop(link)`), and of `self`, `parent` or a path are errors.
+- `stop` is a keyword only where it is called, `stop(...)`, so a state called `stop` can still be a target, and an event can be called `stop`.
+
 A list can also be emptied, trimmed, and made from an array:
 
 ```lucy
@@ -201,6 +217,7 @@ document.body.append(greeter.dom);
 
 - `{key}` shows a key of the context as text. `attr={key}` binds an attribute to one: `value`, `checked`, `selected` and `indeterminate` are set as properties, and any other is there for `true` and other values, as written, and gone for `false`, `null` and `undefined`.
 - A `<textarea>` and a `<select>` have no attribute for their value, so `value={key}` on them is the property only: a textarea's is its text and a select's is the option chosen. A select's is set once its options are in it, and again whenever a list of machines inside it changes, as the option may be new. On the server, a textarea's value is rendered as its text, and the option of a select whose value (or else text) it is gets `selected`; a list of machines in the select passes the value to each one's `render()`, so a machine whose view is an option marks its own. A value written in the markup, `<textarea value="Notes">`, is the textarea's text. A textarea's text can't show a key, `<textarea>{text}</textarea>` (its text is raw, so the markers would show): bind its value instead.
+- An attribute's quoted text can have bindings in it, a mixed attribute: `class="cell cell--{status} {focus}"`, `href="/u/{user.id}?tab={tab}"`. Each is a key, a path from one, or a literal (folded into the text when compiled, so `{'{'}` writes a brace), shown as text is: nothing for `null` and `undefined`, and anything else as its string. A flag is a key that holds its modifier or `null` (`assign(focus, 'cell--focused')`, `assign(focus, null)`). The attribute is always there, with its text as written; when a key in it is assigned, the whole attribute is set again (once after a run of assigns, whichever of its keys the run assigns). `value` is set as the property; `checked`, `selected`, `indeterminate`, `on:` events and the `value` of a `<textarea>` or `<select>` can't be mixed, and nor can `!`, which would show as `true` or `false`. In the text, `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;` and numeric references are decoded, an `&` that starts none is itself, and another named reference is an error.
 - A binding can also be a path from a key, `{user.name}` or `title={user.name}`, which changes when the key is assigned (and, for a list, when `append` or `remove` changes it: `{todos.length}`); a key or a path negated, `hidden={!running}`; or a literal, `{'text'}` or `hidden={true}`, which never changes, so it is part of the markup: text, an attribute as written, a bare attribute for `true`, and none for `false` or `null`. Nothing else: a binding never computes.
 - `on:event={name}` sends the machine the Lucy event `name`, with the DOM event as its data, on any DOM event. Calling `preventDefault` is up to an action.
 - `{key}` where the key is a list of machines with views (`append(key, spawn(x))`) shows their views, in order. `append` adds the new one's nodes at the end (an `each`, all of the new ones'), `remove` takes its nodes out, and `clear` and `trim` take out the nodes of each machine they stop; nothing else is touched. On the server, `render()` renders the list as it is, so a list made with `each` as the machine starts is in the HTML.
@@ -214,6 +231,7 @@ Where a view runs is a compile option, and each target's output has none of the 
 
 - `dom`, the default: the view is DOM, `machine.dom`, as above.
 - `ssr` (`lucyc --target ssr`, `compile(source, filename, { target: 'ssr' })`): a server. The view is the string of HTML `machine.render()` returns, made from the machine's state and context when it's called. Text and attributes are escaped, each machine of a list renders its own view, and a part is there while its state is. Nothing listens and no DOM is made.
+- The declarations of a machine with a view also name it as the `ssr` target makes it, `ClockServerMachine`, with `render()` in place of `dom` and `nodes`, whatever the target (for `ssr` it is `ClockMachine`). A bundler plugin writes one `.d.ts` for a module, the browser's, so server code that renders a machine names its type with a cast: `createClock(options).start() as unknown as ClockServerMachine`.
 
 ### Hydration
 

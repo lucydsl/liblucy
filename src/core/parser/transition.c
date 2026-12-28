@@ -269,7 +269,7 @@ ParseStatus parser_consume_transition(Parser* parser) {
     switch(token) {
       case TOKEN_IDENTIFIER: {
         identifier = parser_take_word(parser);
-        Keyword key = keyword_lookup(identifier);
+        Keyword key = parser_action_keyword(parser, identifier);
         switch(key) {
           // Inline guard
           case KEYWORD_GUARD: {
@@ -309,7 +309,8 @@ ParseStatus parser_consume_transition(Parser* parser) {
             break;
           }
           case KEYWORD_CLEAR:
-          case KEYWORD_TRIM: {
+          case KEYWORD_TRIM:
+          case KEYWORD_STOP: {
             if(parse_merge(&status, parser_consume_inline_clear(parser, transition_node_node, key)) == PARSE_FATAL) {
               return PARSE_FATAL;
             }

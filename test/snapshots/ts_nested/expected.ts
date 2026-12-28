@@ -4,8 +4,8 @@
 export type PlayerState = 'stopped' | 'playing.running' | 'playing.paused';
 export type PlayerEventName = 'play' | 'resume' | 'stop' | 'pause';
 
-export interface CreatePlayerOptions<TContext extends Record<string, any>, TEvent extends { type: PlayerEventName }> {
-  context?: TContext;
+export interface CreatePlayerOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlayerEventName } = { type: PlayerEventName }> {
+  context?: Partial<TContext>;
   actions: {
     load: (context: TContext, event: TEvent) => void;
     unload: (context: TContext, event: TEvent) => void;
@@ -13,7 +13,7 @@ export interface CreatePlayerOptions<TContext extends Record<string, any>, TEven
   };
 }
 
-export interface PlayerMachine<TContext extends Record<string, any>, TEvent extends { type: PlayerEventName }> {
+export interface PlayerMachine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlayerEventName } = { type: PlayerEventName }> {
   state: PlayerState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

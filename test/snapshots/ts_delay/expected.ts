@@ -6,11 +6,11 @@ import { calcLightDelay } from './util';
 export type MachineState = 'green' | 'yellow' | 'red';
 export type MachineEventName = 'go';
 
-export interface CreateMachineOptions<TContext extends Record<string, any>, TEvent extends { type: MachineEventName }> {
-  context?: TContext;
+export interface CreateMachineOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
+  context?: Partial<TContext>;
 }
 
-export interface Machine<TContext extends Record<string, any>, TEvent extends { type: MachineEventName }> {
+export interface Machine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
   state: MachineState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

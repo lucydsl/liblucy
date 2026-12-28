@@ -1,0 +1,5 @@
+machine m {
+  initial state on {
+    drop => stop(event.data) => on
+  }
+}

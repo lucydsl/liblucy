@@ -1,14 +1,14 @@
 export type MachineState = 'first' | 'second';
 export type MachineContextKey = 'prop';
 
-export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any>, TEvent extends { type: string }> {
-  context?: TContext;
+export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: string } = { type: string }> {
+  context?: Partial<TContext>;
   assigns: {
     val: (context: TContext, event: TEvent) => TContext['prop'];
   };
 }
 
-export interface Machine<TContext extends Record<MachineContextKey, any>, TEvent extends { type: string }> {
+export interface Machine<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: string } = { type: string }> {
   state: MachineState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

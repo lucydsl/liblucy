@@ -1,0 +1,40 @@
+// Mixed attributes: keys and paths in an attribute's text, set as a whole
+// when any key in it is assigned (once after a run that assigns two),
+// literals folded in, references decoded for the DOM.
+machine choice {
+  input label
+
+  initial state shown {}
+
+  view {
+    <option value="opt-{label}">{label}</option>
+  }
+}
+
+machine card {
+  input status = 'idle'
+
+  initial state shown {
+    focus => assign(focus, 'card--focused') => assign(status, event.data) => shown
+    blur => assign(focus, null) => shown
+    rename => assign(user, event.data) => editing
+    add => append(choices, spawn(choice) { label = event.data }) => shown
+  }
+
+  state editing {
+    done => assign(user, null) => shown
+
+    view(edit) {
+      <p class="edit edit--{status}">Editing {user.name}</p>
+    }
+  }
+
+  view {
+    <div class="card card--{status} {focus}" data-note='say "hi" &amp; {user.name}' title="{'{'}x{'}'} &#169;">
+      <a href="/u/{user.id}?tab={status}&page=2">{user.name}</a>
+      <input value="{status}!">
+      <select value={status}>{choices}</select>
+      <span class="fixed {'x'} {7}">{part(edit)}</span>
+    </div>
+  }
+}

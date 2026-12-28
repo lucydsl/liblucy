@@ -2,8 +2,8 @@ export type MachineState = 'idle' | 'loading' | 'loaded' | 'homescreen';
 export type MachineEventName = 'next';
 export type MachineContextKey = 'name' | 'count' | 'todo';
 
-export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any>, TEvent extends { type: MachineEventName }> {
-  context?: TContext;
+export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
+  context?: Partial<TContext>;
   actions: {
     log: (context: TContext, event: TEvent) => void;
     updateUI: (context: TContext, event: TEvent) => void;
@@ -26,7 +26,7 @@ export interface CreateMachineOptions<TContext extends Record<MachineContextKey,
   };
 }
 
-export interface Machine<TContext extends Record<MachineContextKey, any>, TEvent extends { type: MachineEventName }> {
+export interface Machine<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
   state: MachineState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

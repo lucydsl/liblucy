@@ -227,9 +227,13 @@ typedef enum Keyword {
   KEYWORD_REMOVE,
   KEYWORD_CLEAR,
   KEYWORD_TRIM,
+  KEYWORD_STOP,
   KEYWORD_VIEW,
 } Keyword;
 
+/* The keyword a word is where an action goes: as keyword_lookup, but stop
+   only when a ( follows it. The word was just read. */
+Keyword parser_action_keyword(const Parser*, const char* word);
 /* The keyword a word is, or KEYWORD_NONE (also for NULL). */
 Keyword keyword_lookup(const char*);
 
@@ -275,7 +279,7 @@ ParseStatus parser_consume_append_call(Parser*, AssignExpression* expression);
 /* remove(key, value), after the word remove. */
 ParseStatus parser_consume_inline_remove(Parser*, Node*);
 ParseStatus parser_consume_remove_call(Parser*, RemoveExpression* expression);
-/* clear(key) or trim(key, count), after the word, which keyword is. */
+/* clear(key), trim(key, count) or stop(key), after the word, which keyword is. */
 ParseStatus parser_consume_inline_clear(Parser*, Node*, Keyword keyword);
 ParseStatus parser_consume_clear_call(Parser*, ClearExpression* expression, Keyword keyword);
 ParseStatus parser_consume_inline_send_args(Parser*, void*, TokenType, const char*, size_t);

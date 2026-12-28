@@ -1,0 +1,25 @@
+// stop(key) stops the machine a key holds and sets the key to null. A
+// state called stop is still a target, as stop is the action only when
+// it is called.
+use './link.js' { runnerLink }
+
+machine runner {
+  initial state on {}
+}
+
+machine console {
+  action halt = stop(external)
+
+  initial state running {
+    @entry => assign(link, spawn(runner)) => assign(external, spawn(runnerLink))
+    exit => stop(link) => halt => idle
+    @exit => stop(link)
+  }
+
+  state idle {
+    again => running
+    halt => stop
+  }
+
+  state stop {}
+}

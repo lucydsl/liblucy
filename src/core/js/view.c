@@ -126,6 +126,60 @@ static const char* binding_text(Printer* printer, const char* context, const cha
   return negate ? value : printer_concat(printer, value, " ?? ''");
 }
 
+// Whether an attribute shows keys: bound to one, name={key}, or mixed,
+// name="text {key}".
+static bool is_bound(const ViewAttribute* attribute) {
+  return attribute->key != NULL || attribute->parts != NULL;
+}
+
+// Text in a JavaScript template literal.
+static void add_template_text(StrBuilder* sb, const char* text) {
+  for(const char* c = text; *c != '\0'; c++) {
+    if(*c == '\n') {
+      str_builder_add_str(sb, "\\n");
+      continue;
+    }
+    if(*c == '\r') {
+      str_builder_add_str(sb, "\\r");
+      continue;
+    }
+    if(*c == '\\' || *c == '`' || (*c == '$' && c[1] == '{')) {
+      str_builder_add_char(sb, '\\');
+    }
+    str_builder_add_char(sb, *c);
+  }
+}
+
+// A mixed attribute's value, as JavaScript: a template literal of its text,
+// with each key or path shown as text is, nothing for null and undefined.
+static const char* mixed_value(Printer* printer, const char* context, const ViewAttribute* attribute) {
+  StrBuilder* sb = str_builder_create();
+  str_builder_add_char(sb, '`');
+  for(const AttributePart* part = attribute->parts; part != NULL; part = part->next) {
+    if(part->text != NULL) {
+      add_template_text(sb, part->text);
+    } else {
+      str_builder_add_format(sb, "${%s}", binding_text(printer, context, part->key, part->path, false));
+    }
+  }
+  str_builder_add_char(sb, '`');
+  const char* value = arena_strdup(printer->arena, str_builder_peek(sb));
+  str_builder_destroy(sb);
+  return value;
+}
+
+// Set a mixed attribute of element from the context, as a whole: value as
+// the property, as a bound one is, and any other with setAttribute, as it
+// is always there.
+static void print_mixed_set(Printer* printer, const char* element, const ViewAttribute* attribute, const char* context) {
+  const char* value = mixed_value(printer, context, attribute);
+  if(strcmp(attribute->name, "value") == 0) {
+    js_builder_line(printer->jsb, "%s.value = %s;", element, value);
+  } else {
+    js_builder_line(printer->jsb, "%s.setAttribute('%s', %s);", element, attribute->name, value);
+  }
+}
+
 // Note whether any attribute bound to a key is set with the attr helper.
 static void find_bound_attributes(Printer* printer, ViewNode* node) {
   for(; node != NULL; node = node->next) {
@@ -353,7 +407,7 @@ static void add_markup(StrBuilder* sb, ViewNode* node) {
       case VIEW_ELEMENT: {
         str_builder_add_format(sb, "<%s", node->name);
         for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
-          if(attribute->event != NULL || attribute->key != NULL) {
+          if(attribute->event != NULL || is_bound(attribute)) {
             continue;
           }
           str_builder_add_format(sb, " %s", attribute->name);
@@ -426,7 +480,7 @@ typedef struct Walk {
 // Whether the element listens, or has an attribute bound to a key.
 static bool has_event(ViewNode* node) {
   for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
-    if(attribute->event != NULL || attribute->key != NULL) {
+    if(attribute->event != NULL || is_bound(attribute)) {
       return true;
     }
   }
@@ -517,7 +571,7 @@ static void print_walk_from(Walk* walk, const char* first, ViewNode* children) {
 
 // Note that var, a text node or, with attribute, an element, shows key,
 // so that an assign of the key changes it.
-static void add_binding(Walk* walk, const char* key, PathStep* path, bool negate, const char* var, const char* attribute) {
+static JSViewText* add_binding(Walk* walk, const char* key, PathStep* path, bool negate, const char* var, const char* attribute) {
   JSViewText* entry = ARENA_NEW(walk->printer->arena, JSViewText);
   entry->key = key;
   entry->path = path;
@@ -531,6 +585,24 @@ static void add_binding(Walk* walk, const char* key, PathStep* path, bool negate
     tail = &(*tail)->next;
   }
   *tail = entry;
+  return entry;
+}
+
+// Note that a mixed attribute of the element var shows each key in it
+// that the machine assigns, once each.
+static void add_mixed_bindings(Walk* walk, const char* var, const ViewAttribute* attribute) {
+  for(const AttributePart* part = attribute->parts; part != NULL; part = part->next) {
+    if(part->key == NULL || !str_set_contains(walk->assigned, part->key)) {
+      continue;
+    }
+    bool earlier = false;
+    for(const AttributePart* other = attribute->parts; other != part; other = other->next) {
+      earlier = earlier || (other->key != NULL && strcmp(other->key, part->key) == 0);
+    }
+    if(!earlier) {
+      add_binding(walk, part->key, NULL, false, var, attribute->name)->mixed = attribute;
+    }
+  }
 }
 
 // Name the text node that shows a value, which an assign of its key
@@ -547,6 +619,11 @@ static bool has_assigned_attribute(Walk* walk, ViewNode* node) {
   for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
     if(attribute->key != NULL && str_set_contains(walk->assigned, attribute->key)) {
       return true;
+    }
+    for(const AttributePart* part = attribute->parts; part != NULL; part = part->next) {
+      if(part->key != NULL && str_set_contains(walk->assigned, part->key)) {
+        return true;
+      }
     }
   }
   return false;
@@ -620,6 +697,9 @@ static void print_wiring(Walk* walk, ViewNode* node) {
           if(attribute->event != NULL) {
             js_builder_line(jsb, "%s.addEventListener('%s', data => machine.send({ type: '%s', data }));",
               node->var, attribute->dom_event, attribute->event);
+          } else if(attribute->parts != NULL) {
+            add_mixed_bindings(walk, node->var, attribute);
+            print_mixed_set(printer, node->var, attribute, context_of(walk));
           } else if(attribute->key != NULL) {
             if(str_set_contains(walk->assigned, attribute->key)) {
               add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
@@ -886,6 +966,9 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
             node->var, attribute->dom_event, attribute->event);
         } else if(attribute->key != NULL && node->var != NULL && str_set_contains(walk->assigned, attribute->key)) {
           add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
+        } else if(attribute->parts != NULL && node->var != NULL) {
+          // The server rendered it; it is set again when a key in it is.
+          add_mixed_bindings(walk, node->var, attribute);
         }
       }
       ViewNode* outer = walk->select;
@@ -991,6 +1074,21 @@ static void add_literal(StrBuilder* sb, const char* text) {
   }
 }
 
+// Text of a mixed attribute, as it is in the template literal of a
+// double-quoted attribute: escaped as escape() does at run time.
+static void add_attribute_text(StrBuilder* sb, const char* text) {
+  StrBuilder* html = str_builder_create();
+  for(const char* c = text; *c != '\0'; c++) {
+    if(*c == '&' || *c == '<' || *c == '>' || *c == '"') {
+      str_builder_add_format(html, "&#%d;", *c);
+    } else {
+      str_builder_add_char(html, *c);
+    }
+  }
+  add_template_text(sb, str_builder_peek(html));
+  str_builder_destroy(html);
+}
+
 typedef struct Render {
   Printer* printer;
   JSMachine* machine;
@@ -1036,6 +1134,9 @@ static const char* option_value(Printer* printer, const ViewNode* option) {
     if(attribute->key != NULL) {
       const char* value = binding_text(printer, "machine.context", attribute->key, attribute->path, attribute->negate);
       return printer_concat(printer, printer_concat(printer, "String(", value), ")");
+    }
+    if(attribute->parts != NULL) {
+      return mixed_value(printer, "machine.context", attribute);
     }
     const char* written = attribute->value != NULL ? attribute->value : "\"\"";
     if(strchr(written, '&') != NULL) {
@@ -1134,6 +1235,20 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
         for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
           if(attribute->event != NULL || attribute == content ||
              (chosen && attribute->key == NULL && strcmp(attribute->name, "selected") == 0)) {
+            continue;
+          }
+          if(attribute->parts != NULL) {
+            // Always there: its text, escaped, and each key's.
+            str_builder_add_format(sb, " %s=\"", attribute->name);
+            for(const AttributePart* part = attribute->parts; part != NULL; part = part->next) {
+              if(part->text != NULL) {
+                add_attribute_text(sb, part->text);
+              } else {
+                str_builder_add_format(sb, "${%s(%s)}", printer->escape,
+                  binding_value(printer, "machine.context", part->key, part->path, false));
+              }
+            }
+            str_builder_add_char(sb, '"');
             continue;
           }
           if(attribute->key != NULL) {
@@ -1389,7 +1504,12 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
       js_builder_open(jsb, "if(%s) {", needs);
       guard = needs;
     }
-    if(text->attribute != NULL) {
+    if(text->mixed != NULL) {
+      // Once after a run, whichever of its keys the run assigns.
+      if(printer->view_once == NULL || str_set_add(printer->view_once, printer_concat(printer, printer_concat(printer, text->var, " "), text->attribute))) {
+        print_mixed_set(printer, text->var, text->mixed, "machine.context");
+      }
+    } else if(text->attribute != NULL) {
       print_set(printer, text->var, text->attribute, binding_value(printer, "machine.context", key, text->path, text->negate), text->negate);
     } else {
       js_builder_line(jsb, "%s.data = %s;", text->var, binding_text(printer, "machine.context", key, text->path, text->negate));

@@ -86,7 +86,7 @@ ParseStatus parser_consume_action(Parser* parser) {
   switch(token) {
     case TOKEN_IDENTIFIER: {
       const char* identifier = parser_take_word(parser);
-      Keyword key = keyword_lookup(identifier);
+      Keyword key = parser_action_keyword(parser, identifier);
       switch(key) {
         case KEYWORD_ASSIGN: {
           AssignExpression* expression = expression_create_assign(parser->arena);
@@ -120,7 +120,8 @@ ParseStatus parser_consume_action(Parser* parser) {
           break;
         }
         case KEYWORD_CLEAR:
-        case KEYWORD_TRIM: {
+        case KEYWORD_TRIM:
+        case KEYWORD_STOP: {
           ClearExpression* expression = expression_create_clear(parser->arena);
           if(parse_merge(&status, parser_consume_clear_call(parser, expression, key)) == PARSE_FATAL) {
             return PARSE_FATAL;
