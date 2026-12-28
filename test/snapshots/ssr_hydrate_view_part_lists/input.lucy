@@ -1,0 +1,43 @@
+// A state's part can show a list of machines, at any depth (home#31). Its
+// marker is the factory's, so appends reach it once the part is made, and
+// the part fills it when it is. A part with a list at its top level is
+// kept in its fragment while its state isn't active.
+machine item {
+  input text
+  initial state shown {}
+  view {
+    <li>{text}</li>
+  }
+}
+
+machine page {
+  initial state open {
+    @entry => append(items, spawn(item) { text = 'a' })
+    add => append(items, spawn(item) { text = event.data })
+    close => closed
+    view(body) {
+      <ul>{items}</ul>
+    }
+  }
+
+  state closed {
+    add => append(items, spawn(item) { text = event.data })
+    open => open
+    flat => flat
+    log => append(logs, spawn(item) { text = event.data })
+  }
+
+  state flat {
+    add => append(logs, spawn(item) { text = event.data })
+    wipe => clear(logs)
+    back => closed
+    view(body) {
+      {logs}
+      <p>end</p>
+    }
+  }
+
+  view {
+    <main>{part(body)}</main>
+  }
+}

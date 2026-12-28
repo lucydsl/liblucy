@@ -36,7 +36,6 @@ function attr(element, name, value) {
 let editorSavingStatusView;
 
 export function createEditor({ context = {}, hydrate } = {}) {
-  const nodes = [...hydrate.childNodes];
   const input = hydrate.firstChild;
   const statusSlot = clearRegion(input.nextSibling);
   input.addEventListener('input', data => machine.send({ type: 'input', data }));
@@ -102,7 +101,9 @@ export function createEditor({ context = {}, hydrate } = {}) {
   const machine = {
     state: 'editing',
     context,
-    nodes,
+    get nodes() {
+      return [...hydrate.childNodes];
+    },
     send(event) {
       if(typeof event === 'string') {
         event = { type: event };

@@ -225,7 +225,26 @@ void printer_print_machine(Printer* printer, JSMachine* machine) {
     if(!machine->adopts) {
       js_builder_line(jsb, strcmp(printer->dom, "dom") == 0 ? "dom," : "dom: %s,", printer->dom);
     }
-    js_builder_line(jsb, strcmp(printer->nodes, "nodes") == 0 ? "nodes," : "nodes: %s,", printer->nodes);
+    if(machine->view->live_nodes && machine->adopts) {
+      // What the server rendered, as lists and parts change it.
+      js_builder_open(jsb, "get nodes() {");
+      js_builder_line(jsb, "return [...%s.childNodes];", printer->hydrate_option);
+      js_builder_close(jsb, "},");
+    } else if(machine->view->live_nodes) {
+      // From its first node to its last, as lists and parts change them.
+      js_builder_open(jsb, "get nodes() {");
+      js_builder_line(jsb, "const found = [];");
+      js_builder_open(jsb, "for(let node = %s; node; node = node.nextSibling) {", machine->view->first_var);
+      js_builder_line(jsb, "found.push(node);");
+      js_builder_open(jsb, "if(node === %s) {", machine->view->last_var);
+      js_builder_line(jsb, "break;");
+      js_builder_close(jsb, "}");
+      js_builder_close(jsb, "}");
+      js_builder_line(jsb, "return found;");
+      js_builder_close(jsb, "},");
+    } else {
+      js_builder_line(jsb, strcmp(printer->nodes, "nodes") == 0 ? "nodes," : "nodes: %s,", printer->nodes);
+    }
   }
   if(machine->has_final) {
     js_builder_line(jsb, "done: false,");

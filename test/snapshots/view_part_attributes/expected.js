@@ -23,11 +23,12 @@ let editorSavingStatusView;
 export function createEditor({ context = {} } = {}) {
   editorView ??= template('<input><!>');
   const dom = editorView.cloneNode(true);
-  const nodes = [...dom.childNodes];
   const input = dom.firstChild;
   const statusSlot = input.nextSibling;
   input.value = context.label ?? '';
   input.addEventListener('input', data => machine.send({ type: 'input', data }));
+  const first = dom.firstChild;
+  const last = dom.lastChild;
   let p;
   let labelText;
   let savingStatus;
@@ -91,7 +92,16 @@ export function createEditor({ context = {} } = {}) {
     state: 'editing',
     context,
     dom,
-    nodes,
+    get nodes() {
+      const found = [];
+      for(let node = first; node; node = node.nextSibling) {
+        found.push(node);
+        if(node === last) {
+          break;
+        }
+      }
+      return found;
+    },
     send(event) {
       if(typeof event === 'string') {
         event = { type: event };

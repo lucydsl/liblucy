@@ -73,6 +73,10 @@ struct JSState {
   const char* part_var;
   const char* part_make;
   const char* part_template;
+  // A part whose top level has a list of machines has nodes that come and
+  // go, so it is kept in its fragment while the state isn't active, and
+  // this is the variable for its first node, which marks where it starts.
+  const char* part_start;
 };
 
 // A text node of a view that shows a key of the context, or an attribute
@@ -106,6 +110,17 @@ typedef struct JSView {
   StrMap* slots;
   // The names the view's variables have taken.
   StrSet names;
+  // Its top level has nodes that come and go (a key's text, a list, a
+  // part), so its nodes are a getter: from first to last, the variables
+  // of the view's first and last nodes; or, for a machine that adopts,
+  // its hydrate option's children.
+  bool live_nodes;
+  const char* first_var;
+  const char* last_var;
+  // Its top level has an <option> (or <optgroup>), so on a server its
+  // render() takes the value of the <select value={key}> it is in, from
+  // the machine whose list it is in, and marks its option selected by it.
+  bool option_param;
 } JSView;
 
 // A :symbol a machine's options have to provide.
@@ -308,6 +323,9 @@ void printer_mark_spawned(Printer*);
 /* Report an error at offset in the source, which fails the compile. */
 void printer_error_at(Printer*, size_t offset, const char* message);
 
+/* Warn about something at offset in the source. The format is printf's; a
+ * final newline is dropped. */
+void printer_warn_at(Printer*, size_t offset, const char* format, ...) STR_BUILDER_PRINTF(3, 4);
 /* Warn about a state or a machine, at its name in the source. The format
  * is printf's; a final newline is dropped. */
 void printer_warn_state(Printer*, const JSState* state, const char* format, ...)
@@ -347,8 +365,15 @@ JSMachine* printer_find_machine(Printer*, const char* name);
  */
 JSState* printer_resolve_target(Printer*, JSState* source, Expression* dest);
 /* The state a transition from source to dest leaves: source, or the
- * ancestor of source at the level dest was found at. */
+ * ancestor of source at the level dest was found at. NULL for an internal
+ * transition, which leaves only what's inside a state it stays in. */
 JSState* printer_transition_scope(Printer*, JSState* source, Expression* dest);
+/* For a transition to a state inside the one that handles it (`live.b`
+ * from `live`), the state it stays in, whose active child it leaves.
+ * NULL for any other transition. */
+JSState* printer_transition_within(Printer*, JSState* source, Expression* dest);
+/* Leave whichever child of state is active, calling its exit function. */
+void printer_print_exit_children(Printer*, JSState* state, bool has_event);
 /* The state that is active when state is entered without saying which of
  * its children to enter: state itself, or its initial child's leaf. */
 JSState* printer_leaf(JSState*);

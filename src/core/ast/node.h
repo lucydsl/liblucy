@@ -135,6 +135,14 @@ typedef struct ViewNode {
   // The variable the printer finds the node by, if it needs one. Set by
   // the printer.
   const char* var;
+  // For a list of machines inside a <select value={key}>, the select,
+  // whose value is set again when the list changes. Set by the printer.
+  struct ViewNode* select;
+  // For a list of machines, that it is in a state's part, which may not
+  // be made yet. Set by the printer.
+  bool in_part;
+  // Where the node starts in the source, for warnings about it.
+  size_t start;
 } ViewNode;
 
 typedef struct MachineNode {

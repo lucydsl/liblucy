@@ -82,6 +82,23 @@ static bool is_property(const char* name) {
          strcmp(name, "indeterminate") == 0;
 }
 
+// The value bound to a key on a <textarea> or a <select>, or NULL. HTML
+// has no attribute for either's value: a textarea's is its text, and a
+// select's is which of its options is selected. So the server renders it
+// that way, and the DOM sets the property, a select's once its options are
+// there.
+static const ViewAttribute* content_value(const ViewNode* node) {
+  if(node->type != VIEW_ELEMENT || (strcmp(node->name, "textarea") != 0 && strcmp(node->name, "select") != 0)) {
+    return NULL;
+  }
+  for(const ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
+    if(attribute->key != NULL && strcmp(attribute->name, "value") == 0) {
+      return attribute;
+    }
+  }
+  return NULL;
+}
+
 // Whether a value of the view shows a list of machines: a key that
 // append adds to, as it is.
 static bool shows_list(StrSet* lists, const ViewNode* node) {
@@ -113,8 +130,10 @@ static const char* binding_text(Printer* printer, const char* context, const cha
 static void find_bound_attributes(Printer* printer, ViewNode* node) {
   for(; node != NULL; node = node->next) {
     for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
-      // On a server every bound attribute is written with the helper.
-      if(attribute->key != NULL && (printer->ssr || !is_property(attribute->name))) {
+      // On a server every bound attribute is written with the helper, but
+      // a textarea's value, which is its text. A select's marks its options.
+      if(attribute->key != NULL && (printer->ssr || !is_property(attribute->name)) &&
+         !(printer->ssr && attribute == content_value(node) && strcmp(node->name, "textarea") == 0)) {
         printer->needs_attr = true;
       }
     }
@@ -126,7 +145,7 @@ static void find_slots(Printer* printer, JSView* view, ViewNode* node) {
   for(; node != NULL; node = node->next) {
     if(node->type == VIEW_PART) {
       if(str_map_get(view->slots, node->name) != NULL) {
-        printer_warnf(printer, LUCY_STREAM_STDOUT, "The view has {part(%s)} more than once; only the first is used.\n", node->name);
+        printer_warn_at(printer, node->start, "The view has {part(%s)} more than once; only the first is used.\n", node->name);
       } else {
         // Its variable is named when the view is printed.
         str_map_set(view->slots, node->name, node);
@@ -181,6 +200,13 @@ void printer_prepare_views(Printer* printer) {
       view->template_var = printer_free_name(printer, printer_concat(printer, machine->name, "View"));
       find_slots(printer, view, node->view);
       find_bound_attributes(printer, node->view);
+      for(ViewNode* top = node->view; top != NULL; top = top->next) {
+        if(top->type == VIEW_ELEMENT && (strcmp(top->name, "option") == 0 || strcmp(top->name, "optgroup") == 0)) {
+          view->option_param = true;
+          // It marks its option with the helper.
+          printer->needs_attr = printer->needs_attr || printer->ssr;
+        }
+      }
       machine->view = view;
     }
     prepare_parts(printer, machine, machine->states);
@@ -355,9 +381,13 @@ static void add_markup(StrBuilder* sb, ViewNode* node) {
   }
 }
 
-// The template's markup as a JavaScript string, in single quotes.
-static const char* markup_string(Printer* printer, ViewNode* nodes) {
+// The template's markup as a JavaScript string, in single quotes. With
+// anchor, a <!> before it marks where the view starts.
+static const char* anchored_markup_string(Printer* printer, ViewNode* nodes, bool anchor) {
   StrBuilder* markup = str_builder_create();
+  if(anchor) {
+    str_builder_add_str(markup, "<!>");
+  }
   add_markup(markup, nodes);
   StrBuilder* sb = str_builder_create();
   str_builder_add_char(sb, '\'');
@@ -374,6 +404,10 @@ static const char* markup_string(Printer* printer, ViewNode* nodes) {
   return result;
 }
 
+static const char* markup_string(Printer* printer, ViewNode* nodes) {
+  return anchored_markup_string(printer, nodes, false);
+}
+
 // What a walk of a view is for: the factory's own view, or a state's part,
 // made later, when the context is the machine's.
 typedef struct Walk {
@@ -385,6 +419,8 @@ typedef struct Walk {
   StrSet* assigned;
   // The keys it appends to, which are lists of machines.
   StrSet* lists;
+  // The <select value={key}> the walk is inside, if any.
+  ViewNode* select;
 } Walk;
 
 // Whether the element listens, or has an attribute bound to a key.
@@ -434,7 +470,14 @@ static const char* node_var_base(Walk* walk, ViewNode* node) {
 
 // The consts that find the nodes the output needs, under parent: each the
 // node before it, or its parent, and a step.
+static void print_walk_from(Walk* walk, const char* first, ViewNode* children);
+
 static void print_walk(Walk* walk, const char* parent, ViewNode* children) {
+  print_walk_from(walk, printer_concat(walk->printer, parent, ".firstChild"), children);
+}
+
+// The same, with first the expression for the first of children.
+static void print_walk_from(Walk* walk, const char* first, ViewNode* children) {
   JSBuilder* jsb = walk->printer->jsb;
   ViewNode* last = NULL;
   for(ViewNode* child = children; child != NULL; child = child->next) {
@@ -445,7 +488,7 @@ static void print_walk(Walk* walk, const char* parent, ViewNode* children) {
   if(last == NULL) {
     return;
   }
-  const char* path = printer_concat(walk->printer, parent, ".firstChild");
+  const char* path = first;
   for(ViewNode* child = children; child != NULL; child = child->next) {
     if(needs_var(child)) {
       if(child->var != NULL) {
@@ -509,16 +552,35 @@ static bool has_assigned_attribute(Walk* walk, ViewNode* node) {
   return false;
 }
 
+// Note where a list of machines is shown, which its changes reach. A
+// machine's nodes can be in one place only, so a list is shown once.
+static bool show_list_once(Walk* walk, ViewNode* node) {
+  if(str_map_get(walk->view->lists, node->name) != NULL) {
+    printer_warn_at(walk->printer, node->start,
+      "The view shows the list [%s] more than once, but a machine's nodes can be in one place only: it is shown only in the first.\n",
+      node->name);
+    return false;
+  }
+  str_map_set(walk->view->lists, node->name, node);
+  node->select = walk->select;
+  return true;
+}
+
 // A part's text nodes that show assigned keys are the factory's variables,
 // so an assign can reach them, declared before the part is made. Each one's
-// name is kept in its node's text.
+// name is kept in its node's text. So are the markers of its lists, and the
+// elements an assign changes (a select whose options are a list, for one).
 static void declare_part_texts(Walk* walk, ViewNode* node) {
   for(; node != NULL; node = node->next) {
-    if(node->type == VIEW_VALUE && !shows_list(walk->lists, node) &&
-       str_set_contains(walk->assigned, node->name)) {
+    if(node->type == VIEW_VALUE && shows_list(walk->lists, node)) {
+      if(str_map_get(walk->view->lists, node->name) == NULL) {
+        node->var = view_name(walk->printer, walk->view, printer_concat(walk->printer, node->name, "End"));
+        js_builder_line(walk->printer->jsb, "let %s;", node->var);
+      }
+    } else if(node->type == VIEW_VALUE && str_set_contains(walk->assigned, node->name)) {
       node->text = add_text(walk, node);
       js_builder_line(walk->printer->jsb, "let %s;", node->text);
-    } else if(node->type == VIEW_ELEMENT && has_assigned_attribute(walk, node)) {
+    } else if(node->type == VIEW_ELEMENT && (has_assigned_attribute(walk, node) || content_value(node) != NULL)) {
       node->var = view_name(walk->printer, walk->view, tag_name(walk->printer, node->name));
       js_builder_line(walk->printer->jsb, "let %s;", node->var);
     }
@@ -553,6 +615,7 @@ static void print_wiring(Walk* walk, ViewNode* node) {
   for(; node != NULL; node = node->next) {
     switch(node->type) {
       case VIEW_ELEMENT: {
+        const ViewAttribute* selected = content_value(node);
         for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
           if(attribute->event != NULL) {
             js_builder_line(jsb, "%s.addEventListener('%s', data => machine.send({ type: '%s', data }));",
@@ -561,22 +624,36 @@ static void print_wiring(Walk* walk, ViewNode* node) {
             if(str_set_contains(walk->assigned, attribute->key)) {
               add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
             }
+            if(attribute == selected && strcmp(node->name, "select") == 0) {
+              // Set once its options are in it.
+              continue;
+            }
             print_set(printer, node->var, attribute->name,
               binding_value(printer, context_of(walk), attribute->key, attribute->path, attribute->negate), attribute->negate);
           }
         }
+        ViewNode* outer = walk->select;
+        if(selected != NULL && strcmp(node->name, "select") == 0) {
+          walk->select = node;
+        }
         print_wiring(walk, node->child);
+        walk->select = outer;
+        if(selected != NULL && strcmp(node->name, "select") == 0) {
+          print_set(printer, node->var, selected->name,
+            binding_value(printer, context_of(walk), selected->key, selected->path, selected->negate), selected->negate);
+        }
         break;
       }
       case VIEW_VALUE: {
         const char* key = node->name;
         const char* shown = binding_text(printer, context_of(walk), key, node->path, node->negate);
         if(shows_list(walk->lists, node)) {
-          if(walk->in_part) {
-            printer_warnf(printer, LUCY_STREAM_STDOUT, "A part of a view can't show the list [%s] yet.\n", key);
+          if(!show_list_once(walk, node)) {
             break;
           }
-          str_map_set(walk->view->lists, key, node);
+          // In a part, its marker is the factory's variable, declared
+          // before the part is made, which an append reaches once it is.
+          node->in_part = walk->in_part;
           js_builder_open(jsb, "for(const %s of %s.%s ?? []) {", printer->actor, context_of(walk), key);
           js_builder_line(jsb, "%s.before(...%s.%s);", node->var, printer->actor, printer->nodes);
           js_builder_close(jsb, "}");
@@ -595,7 +672,7 @@ static void print_wiring(Walk* walk, ViewNode* node) {
       }
       case VIEW_PART: {
         if(walk->in_part) {
-          printer_warnf(printer, LUCY_STREAM_STDOUT, "A part of a view can't have parts of its own.\n");
+          printer_warn_at(printer, node->start, "A part of a view can't have parts of its own.\n");
           break;
         }
         break;
@@ -716,7 +793,7 @@ static bool adopt_needs_var(Walk* walk, ViewNode* node) {
     case VIEW_ELEMENT:
       break;
   }
-  if(listens(node) || binds_assigned(walk, node)) {
+  if(listens(node) || binds_assigned(walk, node) || content_value(node) != NULL) {
     return true;
   }
   for(ViewNode* child = node->child; child != NULL; child = child->next) {
@@ -811,9 +888,24 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
           add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
         }
       }
+      ViewNode* outer = walk->select;
+      if(content_value(node) != NULL && strcmp(node->name, "select") == 0) {
+        walk->select = node;
+      }
       print_adopt_wiring(walk, node->child);
+      walk->select = outer;
+      // The server rendered a textarea's value as its text and marked a
+      // select's option, but the property is what counts, and a select's
+      // options may be a list, made again just now.
+      const ViewAttribute* value = content_value(node);
+      if(value != NULL && node->var != NULL) {
+        print_set(printer, node->var, value->name,
+          binding_value(printer, context_of(walk), value->key, value->path, value->negate), value->negate);
+      }
     } else if(node->type == VIEW_VALUE && node->var != NULL && shows_list(walk->lists, node)) {
-      str_map_set(walk->view->lists, node->name, node);
+      if(!show_list_once(walk, node)) {
+        continue;
+      }
       js_builder_open(jsb, "for(const %s of context.%s ?? []) {", printer->actor, node->name);
       js_builder_line(jsb, "%s.before(...%s.%s);", node->var, printer->actor, printer->nodes);
       js_builder_close(jsb, "}");
@@ -824,7 +916,9 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
 static void print_adopt_setup(Walk* walk, ViewNode* nodes) {
   Printer* printer = walk->printer;
   JSBuilder* jsb = printer->jsb;
-  js_builder_line(jsb, "const %s = [...%s.childNodes];", printer->nodes, printer->hydrate_option);
+  if(!walk->view->live_nodes) {
+    js_builder_line(jsb, "const %s = [...%s.childNodes];", printer->nodes, printer->hydrate_option);
+  }
   print_adopt_walk(walk, printer->hydrate_option, nodes);
   print_adopt_wiring(walk, nodes);
 }
@@ -839,12 +933,40 @@ static void print_part_makers(Walk* walk, JSState* state) {
       walk->in_part = true;
       declare_part_texts(walk, nodes);
       js_builder_line(jsb, "let %s;", state->part_var);
+      // A list at its top level adds and takes out nodes there, so the
+      // part is kept as its fragment, from its first node, and put back in
+      // it when the state is left (see printer_print_part_exit). If it
+      // starts with the list, a <!> marks the start.
+      bool live = false;
+      for(ViewNode* node = nodes; node != NULL; node = node->next) {
+        if(node->type == VIEW_VALUE && shows_list(walk->lists, node)) {
+          live = true;
+        }
+      }
+      bool anchor = live && nodes->type == VIEW_VALUE && shows_list(walk->lists, nodes);
+      if(live) {
+        state->part_start = view_name(printer, walk->view, printer_concat(printer, state->part_var, "Start"));
+        js_builder_line(jsb, "let %s;", state->part_start);
+      }
       js_builder_open(jsb, "function %s() {", state->part_make);
-      js_builder_line(jsb, "%s ?\?= %s(%s);", state->part_template, printer->template, markup_string(printer, nodes));
+      js_builder_line(jsb, "%s ?\?= %s(%s);", state->part_template, printer->template,
+        anchored_markup_string(printer, nodes, anchor));
       js_builder_line(jsb, "const part = %s.cloneNode(true);", state->part_template);
-      print_walk(walk, "part", nodes);
+      if(anchor) {
+        js_builder_line(jsb, "%s = part.firstChild;", state->part_start);
+        print_walk_from(walk, printer_concat(printer, state->part_start, ".nextSibling"), nodes);
+      } else {
+        print_walk(walk, "part", nodes);
+      }
       print_wiring(walk, nodes);
-      js_builder_line(jsb, "return [...part.childNodes];");
+      if(live) {
+        if(!anchor) {
+          js_builder_line(jsb, "%s = part.firstChild;", state->part_start);
+        }
+        js_builder_line(jsb, "return part;");
+      } else {
+        js_builder_line(jsb, "return [...part.childNodes];");
+      }
       js_builder_close(jsb, "}");
       walk->in_part = false;
     }
@@ -874,7 +996,103 @@ typedef struct Render {
   JSMachine* machine;
   StrSet* lists;
   bool in_part;
+  // Inside a <select value={key}>, what it reads, as JavaScript: its
+  // options are marked selected by it. In a machine whose view is
+  // options, the parameter of its render() that a list in a select
+  // passes, which is undefined otherwise: selected_param says so.
+  const char* selected;
+  bool selected_param;
 } Render;
+
+// A string as a JavaScript string literal, in single quotes.
+static void add_js_string(StrBuilder* sb, const char* text, size_t len) {
+  str_builder_add_char(sb, '\'');
+  for(size_t i = 0; i < len; i++) {
+    char c = text[i];
+    if(c == '\\' || c == '\'') {
+      str_builder_add_char(sb, '\\');
+      str_builder_add_char(sb, c);
+    } else if(c == '\n') {
+      str_builder_add_str(sb, "\\n");
+    } else {
+      str_builder_add_char(sb, c);
+    }
+  }
+  str_builder_add_char(sb, '\'');
+}
+
+static bool is_html_space(char c) {
+  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+}
+
+// An option's value as a JavaScript string, or NULL when it can't be known
+// without decoding the markup (it has a character reference in it). It is
+// its value attribute, or else its text with the spaces collapsed.
+static const char* option_value(Printer* printer, const ViewNode* option) {
+  for(const ViewAttribute* attribute = option->attributes; attribute != NULL; attribute = attribute->next) {
+    if(attribute->event != NULL || strcmp(attribute->name, "value") != 0) {
+      continue;
+    }
+    if(attribute->key != NULL) {
+      const char* value = binding_text(printer, "machine.context", attribute->key, attribute->path, attribute->negate);
+      return printer_concat(printer, printer_concat(printer, "String(", value), ")");
+    }
+    const char* written = attribute->value != NULL ? attribute->value : "\"\"";
+    if(strchr(written, '&') != NULL) {
+      return NULL;
+    }
+    StrBuilder* sb = str_builder_create();
+    // Without its quotes.
+    add_js_string(sb, written + 1, strlen(written) - 2);
+    const char* value = arena_strdup(printer->arena, str_builder_peek(sb));
+    str_builder_destroy(sb);
+    return value;
+  }
+  const ViewNode* child = option->child;
+  if(child == NULL) {
+    return "''";
+  }
+  if(child->next != NULL) {
+    return NULL;
+  }
+  if(child->type == VIEW_VALUE) {
+    const char* value = binding_text(printer, "machine.context", child->name, child->path, child->negate);
+    return printer_concat(printer, printer_concat(printer, "String(", value), ").trim()");
+  }
+  if(child->type != VIEW_TEXT || strchr(child->text, '&') != NULL) {
+    return NULL;
+  }
+  StrBuilder* text = str_builder_create();
+  bool space = false;
+  for(const char* c = child->text; *c != '\0'; c++) {
+    if(is_html_space(*c)) {
+      space = str_builder_peek(text)[0] != '\0';
+      continue;
+    }
+    if(space) {
+      str_builder_add_char(text, ' ');
+      space = false;
+    }
+    str_builder_add_char(text, *c);
+  }
+  StrBuilder* sb = str_builder_create();
+  const char* collapsed = str_builder_peek(text);
+  add_js_string(sb, collapsed, strlen(collapsed));
+  const char* value = arena_strdup(printer->arena, str_builder_peek(sb));
+  str_builder_destroy(sb);
+  str_builder_destroy(text);
+  return value;
+}
+
+// Whether an element has an attribute called name bound to a key.
+static bool binds(const ViewNode* node, const char* name) {
+  for(const ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
+    if(attribute->key != NULL && strcmp(attribute->name, name) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
 static void add_render(Render* render, StrBuilder* sb, ViewNode* node);
 
@@ -910,8 +1128,12 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
     switch(node->type) {
       case VIEW_ELEMENT: {
         str_builder_add_format(sb, "<%s", node->name);
+        const ViewAttribute* content = content_value(node);
+        // An option of a select whose value is bound is selected by it.
+        bool chosen = render->selected != NULL && strcmp(node->name, "option") == 0 && !binds(node, "selected");
         for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
-          if(attribute->event != NULL) {
+          if(attribute->event != NULL || attribute == content ||
+             (chosen && attribute->key == NULL && strcmp(attribute->name, "selected") == 0)) {
             continue;
           }
           if(attribute->key != NULL) {
@@ -938,9 +1160,39 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
             add_literal(sb, attribute->value);
           }
         }
+        if(chosen) {
+          const char* option = option_value(printer, node);
+          if(option != NULL) {
+            str_builder_add_format(sb, "${%s('selected', %s%sString(%s ?? '') === %s)}", printer->attr,
+              render->selected_param ? render->selected : "", render->selected_param ? " !== undefined && " : "",
+              render->selected, option);
+          }
+        }
         str_builder_add_char(sb, '>');
         if(!is_void(node->name)) {
-          add_render(render, sb, node->child);
+          const char* value = content != NULL
+                                ? binding_value(printer, "machine.context", content->key, content->path, content->negate)
+                                : NULL;
+          if(value != NULL && strcmp(node->name, "textarea") == 0) {
+            // Its value is its text, after a line break, which the HTML
+            // parser drops, so that one the value starts with is kept.
+            str_builder_add_format(sb, "\\n${%s(%s)}", printer->escape, value);
+          } else {
+            // What chooses the options inside: the select's value, or for
+            // an optgroup, what chooses it; nothing else.
+            const char* outer = render->selected;
+            bool outer_param = render->selected_param;
+            if(value != NULL) {
+              render->selected = value;
+              render->selected_param = false;
+            } else if(strcmp(node->name, "optgroup") != 0) {
+              render->selected = NULL;
+              render->selected_param = false;
+            }
+            add_render(render, sb, node->child);
+            render->selected = outer;
+            render->selected_param = outer_param;
+          }
           str_builder_add_format(sb, "</%s>", node->name);
         }
         break;
@@ -957,8 +1209,9 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
           str_builder_add_str(sb, "<!--[-->");
         }
         if(shows_list(render->lists, node)) {
-          str_builder_add_format(sb, "${(machine.context.%s ?? []).map(%s => %s.%s()).join('')}",
-            node->name, printer->actor, printer->actor, "render");
+          // In a select, each machine is told its value, to mark its option.
+          str_builder_add_format(sb, "${(machine.context.%s ?? []).map(%s => %s.%s(%s)).join('')}",
+            node->name, printer->actor, printer->actor, "render", render->selected != NULL ? render->selected : "");
         } else {
           str_builder_add_format(sb, "${%s(%s)}", printer->escape,
             binding_value(printer, "machine.context", node->name, node->path, node->negate));
@@ -970,7 +1223,7 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
       }
       case VIEW_PART: {
         if(render->in_part) {
-          printer_warnf(printer, LUCY_STREAM_STDOUT, "A part of a view can't have parts of its own.\n");
+          printer_warn_at(printer, node->start, "A part of a view can't have parts of its own.\n");
           break;
         }
         if(printer->hydrate) {
@@ -995,11 +1248,20 @@ static void print_render(Printer* printer, JSMachine* machine) {
     .machine = machine,
     .lists = &lists,
   };
+  if(machine->view->option_param) {
+    render.selected = "selected";
+    render.selected_param = true;
+  }
   StrBuilder* sb = str_builder_create();
   add_render(&render, sb, machine->node->view);
   JSBuilder* jsb = printer->jsb;
   js_builder_line(jsb, "// The view as HTML, from the machine's state and context now.");
-  js_builder_open(jsb, "function %s()%s {", printer->render, printer->ts ? ": string" : "");
+  if(machine->view->option_param) {
+    js_builder_line(jsb, "// In a select's list, selected is the select's value.");
+    js_builder_open(jsb, "function %s(selected%s)%s {", printer->render, printer->ts ? "?: unknown" : "", printer->ts ? ": string" : "");
+  } else {
+    js_builder_open(jsb, "function %s()%s {", printer->render, printer->ts ? ": string" : "");
+  }
   js_builder_line(jsb, "return `%s`;", str_builder_peek(sb));
   js_builder_close(jsb, "}");
   js_builder_blank(jsb);
@@ -1028,8 +1290,38 @@ void printer_print_view_setup(Printer* printer, JSMachine* machine) {
   };
   ViewNode* nodes = machine->node->view;
 
+  // A view whose top level has a key's text, a list or a part has top-level
+  // nodes that come and go, so they are read when asked for (home#20).
+  view->live_nodes = false;
+  for(ViewNode* node = nodes; node != NULL; node = node->next) {
+    if(node->type == VIEW_VALUE || node->type == VIEW_PART) {
+      view->live_nodes = true;
+    }
+  }
   if(machine->adopts) {
     print_adopt_setup(&walk, nodes);
+  } else if(view->live_nodes) {
+    // From its first node to its last, which are fixed once the view is
+    // made: a key's text node replaces its marker, and a list's machines
+    // and a part go before theirs, so the last is fixed; but a view that
+    // starts with a list or a part starts with a <!> to mark the start.
+    bool anchor = nodes->type == VIEW_PART || (nodes->type == VIEW_VALUE && shows_list(&lists, nodes));
+    js_builder_line(jsb, "%s ?\?= %s(%s);", view->template_var, printer->template,
+      anchored_markup_string(printer, nodes, anchor));
+    js_builder_line(jsb, "const %s = %s.cloneNode(true);", printer->dom, view->template_var);
+    view->first_var = view_name(printer, view, "first");
+    view->last_var = view_name(printer, view, "last");
+    if(anchor) {
+      js_builder_line(jsb, "const %s = %s.firstChild;", view->first_var, printer->dom);
+      print_walk_from(&walk, printer_concat(printer, view->first_var, ".nextSibling"), nodes);
+    } else {
+      print_walk(&walk, printer->dom, nodes);
+    }
+    print_wiring(&walk, nodes);
+    if(!anchor) {
+      js_builder_line(jsb, "const %s = %s.firstChild;", view->first_var, printer->dom);
+    }
+    js_builder_line(jsb, "const %s = %s.lastChild;", view->last_var, printer->dom);
   } else {
     js_builder_line(jsb, "%s ?\?= %s(%s);", view->template_var, printer->template, markup_string(printer, nodes));
     js_builder_line(jsb, "const %s = %s.cloneNode(true);", printer->dom, view->template_var);
@@ -1042,6 +1334,18 @@ void printer_print_view_setup(Printer* printer, JSMachine* machine) {
   js_builder_blank(jsb);
 }
 
+// A list inside a <select value={key}> has changed its options, so the
+// select's value is set again: the option it names may be new, or gone.
+static void print_select_again(Printer* printer, JSView* view, const char* key) {
+  ViewNode* end = view->lists != NULL ? str_map_get(view->lists, key) : NULL;
+  if(end == NULL || end->select == NULL) {
+    return;
+  }
+  const ViewAttribute* value = content_value(end->select);
+  print_set(printer, end->select->var, value->name,
+    binding_value(printer, "machine.context", value->key, value->path, value->negate), value->negate);
+}
+
 void printer_print_view_assign(Printer* printer, const char* key, size_t appends) {
   JSView* view = printer->machine != NULL ? printer->machine->view : NULL;
   // On a server nothing changes: render() reads the context when called.
@@ -1049,18 +1353,25 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
     return;
   }
   JSBuilder* jsb = printer->jsb;
-  if(appends > 0) {
-    ViewNode* end = str_map_get(view->lists, key);
+  ViewNode* end = view->lists != NULL ? str_map_get(view->lists, key) : NULL;
+  // A list in a part that isn't made yet is put in when it is.
+  bool guarded = end != NULL && end->in_part && (appends > 0 || end->select != NULL);
+  if(guarded) {
+    js_builder_open(jsb, "if(%s) {", end->var);
+  }
+  if(appends > 0 && end != NULL) {
     // Machines were added at the end, so their views go at the end.
-    if(end == NULL) {
-      // Not shown as a list, though it may be through a path.
-    } else if(appends == 1) {
+    if(appends == 1) {
       js_builder_line(jsb, "%s.before(...machine.context.%s.at(-1).%s);", end->var, key, printer->nodes);
     } else {
       js_builder_open(jsb, "for(const %s of machine.context.%s.slice(-%zu)) {", printer->actor, key, appends);
       js_builder_line(jsb, "%s.before(...%s.%s);", end->var, printer->actor, printer->nodes);
       js_builder_close(jsb, "}");
     }
+  }
+  print_select_again(printer, view, key);
+  if(guarded) {
+    js_builder_close(jsb, "}");
   }
   // The bindings of a part are checked for, as the part may not be made
   // yet: once for each node that has them.
@@ -1104,7 +1415,7 @@ void printer_print_part_enter(Printer* printer, JSState* state) {
   }
   ViewNode* slot = str_map_get(state->machine->view->slots, state->node->part_name);
   js_builder_line(printer->jsb, "%s ?\?= %s();", state->part_var, state->part_make);
-  js_builder_line(printer->jsb, "%s.before(...%s);", slot->var, state->part_var);
+  js_builder_line(printer->jsb, state->part_start != NULL ? "%s.before(%s);" : "%s.before(...%s);", slot->var, state->part_var);
 }
 
 void printer_print_part_exit(Printer* printer, JSState* state) {
@@ -1112,6 +1423,16 @@ void printer_print_part_exit(Printer* printer, JSState* state) {
     return;
   }
   JSBuilder* jsb = printer->jsb;
+  if(state->part_start != NULL) {
+    // Its nodes are the ones before the slot, back to its first: they go
+    // back into its fragment, where its lists can still change them.
+    ViewNode* slot = str_map_get(state->machine->view->slots, state->node->part_name);
+    js_builder_open(jsb, "while(%s.previousSibling !== %s) {", slot->var, state->part_start);
+    js_builder_line(jsb, "%s.prepend(%s.previousSibling);", state->part_var, slot->var);
+    js_builder_close(jsb, "}");
+    js_builder_line(jsb, "%s.prepend(%s);", state->part_var, state->part_start);
+    return;
+  }
   js_builder_open(jsb, "for(const node of %s) {", state->part_var);
   js_builder_line(jsb, "node.remove();");
   js_builder_close(jsb, "}");

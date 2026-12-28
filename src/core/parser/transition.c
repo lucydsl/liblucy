@@ -109,26 +109,34 @@ static ParseStatus consume_on(Parser* parser, TransitionNode* transition_node) {
 static ParseStatus consume_member_expression(Parser* parser, TransitionNode* transition_node) {
   ParseStatus status = PARSE_OK;
 
+  // A dotted path of any depth, live.b.two: each name a member of the
+  // one before, as live.(b.two).
   MemberExpression* top_member_expression = expression_create_member(parser->arena);
   transition_node->dest_start = parser->word_start;
   top_member_expression->owner = parser_take_word(parser);
-  parser_next(parser);
-  TokenType token = parser_next_token(parser);
-
-  if(token != TOKEN_IDENTIFIER) {
-    parser_error_unexpected_identifier(parser);
-    status = PARSE_ERROR;
-    goto exit;
-  } else {
+  MemberExpression* member = top_member_expression;
+  for(;;) {
+    parser_next(parser);
+    TokenType token = parser_next_token(parser);
+    if(token == TOKEN_MEMBER_EXPRESSION) {
+      MemberExpression* inner = expression_create_member(parser->arena);
+      inner->owner = parser_take_word(parser);
+      member->property = (Expression*)inner;
+      member = inner;
+      continue;
+    }
+    if(token != TOKEN_IDENTIFIER) {
+      parser_error_unexpected_identifier(parser);
+      status = PARSE_ERROR;
+      break;
+    }
     IdentifierExpression* prop = expression_create_identifier(parser->arena);
     prop->name = parser_take_word(parser);
-    top_member_expression->property = (Expression*)prop;
+    member->property = (Expression*)prop;
     transition_node->dest = (Expression*)top_member_expression;
+    break;
   }
-
-exit: {
   return status;
-}
 }
 
 /* Public API */
