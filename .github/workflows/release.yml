@@ -40,7 +40,9 @@ jobs:
         include:
           - os: ubuntu-latest
             name: linux
-          - os: macos-latest
+          # macos-latest jobs sat queued for hours with no runner; macos-26
+          # gets one.
+          - os: macos-26
             name: mac
     steps:
     - uses: actions/checkout@v7
@@ -88,18 +90,36 @@ jobs:
           echo "The tag is $GITHUB_REF_NAME, but package.json says $version" >&2
           exit 1
         fi
+    # Running a tag's workflow again (to rebuild a binary, say) mustn't fail
+    # here because npm already has the version: skip the rest instead.
+    - name: Check whether npm already has this version
+      id: npm
+      run: |
+        name="$(jq -r .name package.json)"
+        version="$(jq -r .version package.json)"
+        if npm view "$name@$version" version > /dev/null 2>&1; then
+          echo "$name@$version is already on npm; not publishing it again."
+          echo "published=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "published=false" >> "$GITHUB_OUTPUT"
+        fi
     - name: Cache wasi-sdk
+      if: steps.npm.outputs.published != 'true'
       uses: actions/cache@v6
       with:
         path: ~/.cache/wasi-sdk
         key: wasi-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/get_wasi_sdk') }}
     - name: Get wasi-sdk
+      if: steps.npm.outputs.published != 'true'
       run: scripts/get_wasi_sdk
     - name: Install colordiff
+      if: steps.npm.outputs.published != 'true'
       run: sudo apt-get install colordiff
     - name: Build and test
+      if: steps.npm.outputs.published != 'true'
       run: |
         make WERROR=1 all
         make test
     - name: Publish
+      if: steps.npm.outputs.published != 'true'
       run: npm publish --access public
