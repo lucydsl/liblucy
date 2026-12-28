@@ -91,6 +91,9 @@ typedef struct JSViewText {
   const char* var;
   // The attribute, or NULL for a text node.
   const char* attribute;
+  // For a mixed attribute, class="tab {kind}", the attribute, set as a
+  // whole when any key in it is assigned.
+  const ViewAttribute* mixed;
   // In a state's part, which isn't made until the state is first entered.
   bool in_part;
   struct JSViewText* next;
@@ -308,6 +311,9 @@ typedef struct Printer {
   // Printing a run of assigns, which reads and writes its own copy of the
   // context, `context`, until the run ends.
   bool in_assigns;
+  // After a run of assigns, the mixed attributes it has set already
+  // (element and attribute), so that one with two of its keys is set once.
+  StrSet* view_once;
   // The ssr target: views are strings, from render().
   bool ssr;
   // For hydration: render() marks each key's text, list and part, and on

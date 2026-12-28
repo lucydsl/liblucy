@@ -5,11 +5,11 @@ export interface LineInput {
   screen: unknown;
 }
 
-export interface CreateLineOptions<TContext extends Record<string, any> & LineInput, TEvent extends { type: string }> {
-  context: TContext;
+export interface CreateLineOptions<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: string } = { type: string }> {
+  context: Partial<TContext> & LineInput;
 }
 
-export interface LineMachine<TContext extends Record<string, any> & LineInput, TEvent extends { type: string }> {
+export interface LineMachine<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: string } = { type: string }> {
   state: LineState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;
@@ -24,11 +24,11 @@ export type ScreenState = 'ready';
 export type ScreenEventName = 'print' | 'load' | 'reset';
 export type ScreenContextKey = 'lines' | 'loading' | 'source';
 
-export interface CreateScreenOptions<TContext extends Record<ScreenContextKey, any>, TEvent extends { type: ScreenEventName }> {
-  context?: TContext;
+export interface CreateScreenOptions<TContext extends Record<ScreenContextKey, any> = Record<ScreenContextKey, any>, TEvent extends { type: ScreenEventName } = { type: ScreenEventName }> {
+  context?: Partial<TContext>;
 }
 
-export interface ScreenMachine<TContext extends Record<ScreenContextKey, any>, TEvent extends { type: ScreenEventName }> {
+export interface ScreenMachine<TContext extends Record<ScreenContextKey, any> = Record<ScreenContextKey, any>, TEvent extends { type: ScreenEventName } = { type: ScreenEventName }> {
   state: ScreenState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;
@@ -43,15 +43,15 @@ export type HistoryState = 'ready';
 export type HistoryEventName = 'fill';
 export type HistoryContextKey = 'entries';
 
-export interface CreateHistoryOptions<TContext extends Record<HistoryContextKey, any>, TEvent extends { type: HistoryEventName }> {
-  context?: TContext;
+export interface CreateHistoryOptions<TContext extends Record<HistoryContextKey, any> = Record<HistoryContextKey, any>, TEvent extends { type: HistoryEventName } = { type: HistoryEventName }> {
+  context?: Partial<TContext>;
   assigns: {
     entriesOf: (context: TContext, event: Extract<TEvent, { type: 'fill' }>) => unknown;
   };
   parent?: unknown;
 }
 
-export interface HistoryMachine<TContext extends Record<HistoryContextKey, any>, TEvent extends { type: HistoryEventName }> {
+export interface HistoryMachine<TContext extends Record<HistoryContextKey, any> = Record<HistoryContextKey, any>, TEvent extends { type: HistoryEventName } = { type: HistoryEventName }> {
   state: HistoryState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

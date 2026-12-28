@@ -12,12 +12,12 @@ export interface TodoItemInput {
   id: unknown;
 }
 
-export interface CreateTodoItemOptions<TContext extends Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName }> {
-  context: TContext;
+export interface CreateTodoItemOptions<TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
+  context: Partial<TContext> & TodoItemInput;
   parent?: { send(event: { type: 'removedTodo'; data?: unknown }): void };
 }
 
-export interface TodoItemMachine<TContext extends Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName }> {
+export interface TodoItemMachine<TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
   state: TodoItemState;
   context: TContext;
   done: boolean;
@@ -96,14 +96,14 @@ export type TodoListState = 'ready';
 export type TodoListEventName = 'add' | 'draft' | 'removedTodo';
 export type TodoListContextKey = 'todo' | 'draft';
 
-export interface CreateTodoListOptions<TContext extends Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName }> {
-  context?: TContext;
+export interface CreateTodoListOptions<TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }> {
+  context?: Partial<TContext>;
   assigns: {
     draftTitle: (context: TContext, event: Extract<TEvent, { type: 'draft' }>) => unknown;
   };
 }
 
-export interface TodoListMachine<TContext extends Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName }> {
+export interface TodoListMachine<TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }> {
   state: TodoListState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

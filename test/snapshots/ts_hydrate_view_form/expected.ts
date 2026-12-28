@@ -44,18 +44,28 @@ export type FormState = 'editing' | 'saving' | 'failed';
 export type FormEventName = 'input' | 'submit' | 'retry';
 export type FormContextKey = 'note';
 
-export interface CreateFormOptions<TContext extends Record<FormContextKey, any>, TEvent extends { type: FormEventName }> {
-  context?: TContext;
+export interface CreateFormOptions<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
+  context?: Partial<TContext>;
   hydrate: ParentNode;
 }
 
-export interface FormMachine<TContext extends Record<FormContextKey, any>, TEvent extends { type: FormEventName }> {
+export interface FormMachine<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
   state: FormState;
   context: TContext;
   nodes: ChildNode[];
   send(event: TEvent | TEvent['type']): void;
   subscribe(listener: (machine: FormMachine<TContext, TEvent>) => void): () => void;
   start(): FormMachine<TContext, TEvent>;
+  stop(): void;
+}
+
+export interface FormServerMachine<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
+  state: FormState;
+  context: TContext;
+  render(): string;
+  send(event: TEvent | TEvent['type']): void;
+  subscribe(listener: (machine: FormServerMachine<TContext, TEvent>) => void): () => void;
+  start(): FormServerMachine<TContext, TEvent>;
   stop(): void;
 }
 

@@ -21,8 +21,8 @@ export interface SessionEventData {
   size: number;
 }
 
-export interface CreateSessionOptions<TContext extends Record<SessionContextKey, any>> {
-  context?: { [K in keyof TContext]: K extends keyof SessionEventData ? (SessionEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends SessionEventData[K] ? never : SessionEventData[K]) : TContext[K] };
+export interface CreateSessionOptions<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
+  context?: { [K in keyof TContext]?: K extends keyof SessionEventData ? (SessionEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends SessionEventData[K] ? never : SessionEventData[K]) : TContext[K] };
   actions: {
     track: (context: TContext, event: SessionAnyEvent) => void;
     goodbye: (context: TContext, event: SessionEvents['logout' | 'refresh']) => void;
@@ -42,7 +42,7 @@ export interface CreateSessionOptions<TContext extends Record<SessionContextKey,
   };
 }
 
-export interface SessionMachine<TContext extends Record<SessionContextKey, any>> {
+export interface SessionMachine<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
   state: SessionState;
   context: TContext;
   send(event: SessionEvent | 'logout' | 'refresh'): void;
@@ -193,14 +193,14 @@ export function createSession({ actions, assigns, context = {}, delays, guards, 
 export type PlainState = 'off' | 'on';
 export type PlainEventName = 'toggle';
 
-export interface CreatePlainOptions<TContext extends Record<string, any>, TEvent extends { type: PlainEventName }> {
-  context?: TContext;
+export interface CreatePlainOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlainEventName } = { type: PlainEventName }> {
+  context?: Partial<TContext>;
   guards: {
     ready: (context: TContext, event: Extract<TEvent, { type: 'toggle' }>) => boolean;
   };
 }
 
-export interface PlainMachine<TContext extends Record<string, any>, TEvent extends { type: PlainEventName }> {
+export interface PlainMachine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlainEventName } = { type: PlainEventName }> {
   state: PlainState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

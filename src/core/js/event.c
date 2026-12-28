@@ -187,6 +187,25 @@ static void check_action(Printer* printer, JSMachine* machine, JSState* state, J
   if(expression->type == EXPRESSION_CLEAR) {
     // Only append fills a list, so a key nothing appends to holds none.
     ClearExpression* clear = (ClearExpression*)expression;
+    if(clear->stop) {
+      // stop takes one machine that this one spawned into the key.
+      bool list = str_set_contains(&actors->lists, clear->key);
+      if((list || !str_set_contains(&actors->singles, clear->key)) && str_set_add(&actors->reported, clear->key)) {
+        StrBuilder* sb = str_builder_create();
+        if(list) {
+          str_builder_add_format(sb,
+            "[%s] holds a list of machines, which stop doesn't take: take one out with remove(%s, ...), or all of them with clear(%s).",
+            clear->key, clear->key, clear->key);
+        } else {
+          str_builder_add_format(sb,
+            "stop takes a key that holds a machine this one spawned, but nothing spawns into [%s]. A machine is kept with assign(%s, spawn(...)).",
+            clear->key, clear->key);
+        }
+        printer_error_at(printer, clear->key_start, str_builder_peek(sb));
+        str_builder_destroy(sb);
+      }
+      return;
+    }
     if(!str_set_contains(&actors->lists, clear->key) && str_set_add(&actors->reported, clear->key)) {
       StrBuilder* sb = str_builder_create();
       str_builder_add_format(sb, "%s takes a list of machines, but nothing appends to [%s]. A list is made with append(%s, spawn(...)).",

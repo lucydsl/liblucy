@@ -12,11 +12,11 @@ export interface SessionEventData {
   user: User;
 }
 
-export interface CreateSessionOptions<TContext extends Record<SessionContextKey, any>> {
-  context?: { [K in keyof TContext]: K extends keyof SessionEventData ? (SessionEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends SessionEventData[K] ? never : SessionEventData[K]) : TContext[K] };
+export interface CreateSessionOptions<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
+  context?: { [K in keyof TContext]?: K extends keyof SessionEventData ? (SessionEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends SessionEventData[K] ? never : SessionEventData[K]) : TContext[K] };
 }
 
-export interface SessionMachine<TContext extends Record<SessionContextKey, any>> {
+export interface SessionMachine<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
   state: SessionState;
   context: TContext;
   send(event: SessionEvent | 'finish'): void;
@@ -33,11 +33,11 @@ export interface SettingsInput {
   size?: number;
 }
 
-export interface CreateSettingsOptions<TContext extends Record<string, any> & SettingsInput, TEvent extends { type: string }> {
-  context?: TContext;
+export interface CreateSettingsOptions<TContext extends Record<string, any> & SettingsInput = Record<string, any> & SettingsInput, TEvent extends { type: string } = { type: string }> {
+  context?: Partial<TContext> & SettingsInput;
 }
 
-export interface SettingsMachine<TContext extends Record<string, any> & SettingsInput, TEvent extends { type: string }> {
+export interface SettingsMachine<TContext extends Record<string, any> & SettingsInput = Record<string, any> & SettingsInput, TEvent extends { type: string } = { type: string }> {
   state: SettingsState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

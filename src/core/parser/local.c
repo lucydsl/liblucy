@@ -50,7 +50,7 @@ ParseStatus parser_consume_local(Parser* parser, LocalKind key) {
     const char* identifier = parser_take_word(parser);
     // Not "key": that would hide the @entry/@exit key, which the guard
     // error below needs (it printed local_name(KEYWORD_GUARD), a NULL).
-    Keyword keyword = keyword_lookup(identifier);
+    Keyword keyword = parser_action_keyword(parser, identifier);
     switch(keyword) {
       case KEYWORD_ACTION: {
         if(parse_merge(&status, parser_consume_inline_action(parser, node)) == PARSE_FATAL) {
@@ -83,7 +83,8 @@ ParseStatus parser_consume_local(Parser* parser, LocalKind key) {
         break;
       }
       case KEYWORD_CLEAR:
-      case KEYWORD_TRIM: {
+      case KEYWORD_TRIM:
+      case KEYWORD_STOP: {
         if(parse_merge(&status, parser_consume_inline_clear(parser, node, keyword)) == PARSE_FATAL) {
           return PARSE_FATAL;
         }

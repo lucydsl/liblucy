@@ -4,15 +4,15 @@ export interface CountdownInput {
   label: unknown;
 }
 
-export interface CreateCountdownOptions<TContext extends Record<string, any> & CountdownInput, TEvent extends { type: string }> {
-  context: TContext;
+export interface CreateCountdownOptions<TContext extends Record<string, any> & CountdownInput = Record<string, any> & CountdownInput, TEvent extends { type: string } = { type: string }> {
+  context: Partial<TContext> & CountdownInput;
   guards: {
     more: (context: TContext, event: TEvent) => boolean;
   };
   parent?: { send(event: { type: 'tick'; data?: unknown }): void };
 }
 
-export interface CountdownMachine<TContext extends Record<string, any> & CountdownInput, TEvent extends { type: string }> {
+export interface CountdownMachine<TContext extends Record<string, any> & CountdownInput = Record<string, any> & CountdownInput, TEvent extends { type: string } = { type: string }> {
   state: CountdownState;
   context: TContext;
   done: boolean;
@@ -26,11 +26,11 @@ export function createCountdown<TContext extends Record<string, any> & Countdown
 
 export type PlainState = 'only' | 'over';
 
-export interface CreatePlainOptions<TContext extends Record<string, any>, TEvent extends { type: string }> {
-  context?: TContext;
+export interface CreatePlainOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }> {
+  context?: Partial<TContext>;
 }
 
-export interface PlainMachine<TContext extends Record<string, any>, TEvent extends { type: string }> {
+export interface PlainMachine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }> {
   state: PlainState;
   context: TContext;
   done: boolean;
@@ -46,14 +46,14 @@ export type TimerState = 'idle' | 'running' | 'resting';
 export type TimerEventName = 'start' | 'rest' | 'tick' | 'cancel';
 export type TimerContextKey = 'remaining';
 
-export interface CreateTimerOptions<TContext extends Record<TimerContextKey, any>, TEvent extends { type: TimerEventName }> {
-  context?: TContext;
+export interface CreateTimerOptions<TContext extends Record<TimerContextKey, any> = Record<TimerContextKey, any>, TEvent extends { type: TimerEventName } = { type: TimerEventName }> {
+  context?: Partial<TContext>;
   guards: {
     keepGoing: (context: any, event: any) => boolean;
   };
 }
 
-export interface TimerMachine<TContext extends Record<TimerContextKey, any>, TEvent extends { type: TimerEventName }> {
+export interface TimerMachine<TContext extends Record<TimerContextKey, any> = Record<TimerContextKey, any>, TEvent extends { type: TimerEventName } = { type: TimerEventName }> {
   state: TimerState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

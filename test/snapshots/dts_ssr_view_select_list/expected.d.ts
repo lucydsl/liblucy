@@ -4,11 +4,11 @@ export interface ExampleOptionInput {
   title: unknown;
 }
 
-export interface CreateExampleOptionOptions<TContext extends Record<string, any> & ExampleOptionInput, TEvent extends { type: string }> {
-  context: TContext;
+export interface CreateExampleOptionOptions<TContext extends Record<string, any> & ExampleOptionInput = Record<string, any> & ExampleOptionInput, TEvent extends { type: string } = { type: string }> {
+  context: Partial<TContext> & ExampleOptionInput;
 }
 
-export interface ExampleOptionMachine<TContext extends Record<string, any> & ExampleOptionInput, TEvent extends { type: string }> {
+export interface ExampleOptionMachine<TContext extends Record<string, any> & ExampleOptionInput = Record<string, any> & ExampleOptionInput, TEvent extends { type: string } = { type: string }> {
   state: ExampleOptionState;
   context: TContext;
   render(selected?: unknown): string;
@@ -17,6 +17,8 @@ export interface ExampleOptionMachine<TContext extends Record<string, any> & Exa
   start(): ExampleOptionMachine<TContext, TEvent>;
   stop(): void;
 }
+
+export type ExampleOptionServerMachine<TContext extends Record<string, any> & ExampleOptionInput = Record<string, any> & ExampleOptionInput, TEvent extends { type: string } = { type: string }> = ExampleOptionMachine<TContext, TEvent>;
 
 export function createExampleOption<TContext extends Record<string, any> & ExampleOptionInput = Record<string, any> & ExampleOptionInput, TEvent extends { type: string } = { type: string }>(options: CreateExampleOptionOptions<TContext, TEvent>): ExampleOptionMachine<TContext, TEvent>;
 
@@ -27,11 +29,11 @@ export interface PickerInput {
   example: unknown;
 }
 
-export interface CreatePickerOptions<TContext extends Record<PickerContextKey, any> & PickerInput, TEvent extends { type: PickerEventName }> {
-  context: TContext;
+export interface CreatePickerOptions<TContext extends Record<PickerContextKey, any> & PickerInput = Record<PickerContextKey, any> & PickerInput, TEvent extends { type: PickerEventName } = { type: PickerEventName }> {
+  context: Partial<TContext> & PickerInput;
 }
 
-export interface PickerMachine<TContext extends Record<PickerContextKey, any> & PickerInput, TEvent extends { type: PickerEventName }> {
+export interface PickerMachine<TContext extends Record<PickerContextKey, any> & PickerInput = Record<PickerContextKey, any> & PickerInput, TEvent extends { type: PickerEventName } = { type: PickerEventName }> {
   state: PickerState;
   context: TContext;
   render(): string;
@@ -40,5 +42,7 @@ export interface PickerMachine<TContext extends Record<PickerContextKey, any> & 
   start(): PickerMachine<TContext, TEvent>;
   stop(): void;
 }
+
+export type PickerServerMachine<TContext extends Record<PickerContextKey, any> & PickerInput = Record<PickerContextKey, any> & PickerInput, TEvent extends { type: PickerEventName } = { type: PickerEventName }> = PickerMachine<TContext, TEvent>;
 
 export function createPicker<TContext extends Record<PickerContextKey, any> & PickerInput = Record<PickerContextKey, any> & PickerInput, TEvent extends { type: PickerEventName } = { type: PickerEventName }>(options: CreatePickerOptions<TContext, TEvent>): PickerMachine<TContext, TEvent>;

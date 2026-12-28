@@ -376,6 +376,202 @@ static ParseStatus consume_value(Parser* parser, ViewNode** out) {
   return PARSE_OK;
 }
 
+// A character as UTF-8.
+static void add_utf8(StrBuilder* sb, unsigned long code) {
+  if(code < 0x80) {
+    str_builder_add_char(sb, (char)code);
+  } else if(code < 0x800) {
+    str_builder_add_char(sb, (char)(0xC0 | (code >> 6)));
+    str_builder_add_char(sb, (char)(0x80 | (code & 0x3F)));
+  } else if(code < 0x10000) {
+    str_builder_add_char(sb, (char)(0xE0 | (code >> 12)));
+    str_builder_add_char(sb, (char)(0x80 | ((code >> 6) & 0x3F)));
+    str_builder_add_char(sb, (char)(0x80 | (code & 0x3F)));
+  } else {
+    str_builder_add_char(sb, (char)(0xF0 | (code >> 18)));
+    str_builder_add_char(sb, (char)(0x80 | ((code >> 12) & 0x3F)));
+    str_builder_add_char(sb, (char)(0x80 | ((code >> 6) & 0x3F)));
+    str_builder_add_char(sb, (char)(0x80 | (code & 0x3F)));
+  }
+}
+
+// The & that is next, added to text: as the character a reference names,
+// one of the named references attributes commonly use or a numeric one,
+// or as itself when it doesn't start a reference. Another named reference
+// is an error, as the browser's text of it can't be known here.
+static ParseStatus consume_reference(Parser* parser, StrBuilder* text) {
+  static const struct {
+    const char* name;
+    unsigned long code;
+  } named[] = {
+    { "amp", '&' }, { "lt", '<' }, { "gt", '>' }, { "quot", '"' }, { "apos", '\'' }, { "nbsp", 0xA0 },
+  };
+  size_t start = parser->index + 1;
+  // An & that doesn't start a reference, as in a URL's ?a=1&b=2, is
+  // itself, as in HTML.
+  size_t end = start + 1;
+  while(end < parser->source_len && (is_identifier_char(parser->source[end]) || parser->source[end] == '#')) {
+    end++;
+  }
+  if(end == start + 1 || end >= parser->source_len || parser->source[end] != ';') {
+    str_builder_add_char(text, take(parser));
+    return PARSE_OK;
+  }
+  take(parser);
+  char name[16];
+  size_t len = 0;
+  while(!at_end(parser) && peek(parser) != ';' && len < sizeof(name) - 1 &&
+        (is_identifier_char(peek(parser)) || peek(parser) == '#')) {
+    name[len++] = take(parser);
+  }
+  name[len] = '\0';
+  if(at_end(parser) || peek(parser) != ';') {
+    parser_error_back(parser, parser->index + 1 - start, "This character reference is longer than any this compiler knows.");
+    return PARSE_FATAL;
+  }
+  take(parser);
+  if(name[0] == '#') {
+    bool hex = name[1] == 'x' || name[1] == 'X';
+    unsigned long code = 0;
+    size_t digits = 0;
+    for(const char* c = name + (hex ? 2 : 1); *c != '\0'; c++, digits++) {
+      int value = is_digit(*c) ? *c - '0'
+                  : hex && *c >= 'a' && *c <= 'f' ? *c - 'a' + 10
+                  : hex && *c >= 'A' && *c <= 'F' ? *c - 'A' + 10
+                                                  : -1;
+      if(value < 0 || code > 0x10FFFF) {
+        digits = 0;
+        break;
+      }
+      code = code * (hex ? 16u : 10u) + (unsigned long)value;
+    }
+    if(digits == 0 || code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+      parser_error_backf(parser, parser->index + 1 - start, "&%s; isn't a character this compiler can write.", name);
+      return PARSE_FATAL;
+    }
+    add_utf8(text, code);
+    return PARSE_OK;
+  }
+  for(size_t i = 0; i < sizeof(named) / sizeof(named[0]); i++) {
+    if(strcmp(named[i].name, name) == 0) {
+      add_utf8(text, named[i].code);
+      return PARSE_OK;
+    }
+  }
+  parser_error_backf(parser, parser->index + 1 - start,
+    "&%s; isn't one of the references an attribute with bindings can have (&amp; &lt; &gt; &quot; &apos; &nbsp;, or a number like &#169;): write the character itself.",
+    name);
+  return PARSE_FATAL;
+}
+
+// The piece of text gathered so far, as a part of a mixed attribute.
+static AttributePart** flush_text(Parser* parser, StrBuilder* text, AttributePart** tail) {
+  if(str_builder_peek(text)[0] == '\0') {
+    return tail;
+  }
+  AttributePart* part = ARENA_NEW(parser->arena, AttributePart);
+  part->text = arena_strdup(parser->arena, str_builder_peek(text));
+  str_builder_clear(text);
+  *tail = part;
+  return &part->next;
+}
+
+// A quoted value with a { in it, from after its opening quote, up to and
+// including the closing one: text with bindings in it, class="cell
+// cell--{status}". Each binding is a key, a path or a literal, which is
+// folded into the text. Without a key or a path left, it is a value as
+// any other, escaped as the markup has it.
+static ParseStatus consume_mixed(Parser* parser, ViewNode* element, ViewAttribute* attribute, char quote) {
+  static const char* const help =
+    "An attribute's text can show a key, as in class=\"tab {kind}\", a path, as in href=\"/u/{user.id}\", or a literal.";
+  StrBuilder* text = str_builder_create();
+  AttributePart** tail = &attribute->parts;
+  size_t start = parser->index;
+  ParseStatus status = PARSE_OK;
+  for(;;) {
+    if(at_end(parser)) {
+      parser_error(parser, "This attribute's value has no closing quote.");
+      status = PARSE_FATAL;
+      break;
+    }
+    char c = peek(parser);
+    if(c == quote) {
+      take(parser);
+      break;
+    }
+    if(c == '{') {
+      size_t mark = parser->index;
+      take(parser);
+      Binding binding = { 0 };
+      if(consume_binding(parser, &binding, help) == PARSE_FATAL) {
+        status = PARSE_FATAL;
+        break;
+      }
+      if(binding.negate) {
+        parser_error_back(parser, parser->index - mark,
+          "! makes true or false, which an attribute's text would show as the word. Bind the whole attribute, as in hidden={!open}, or assign the text to a key.");
+        status = PARSE_FATAL;
+        break;
+      }
+      if(binding.literal != NULL) {
+        const char* shown = literal_shown(binding.literal);
+        if(shown != NULL) {
+          str_builder_add_str(text, shown);
+        }
+        continue;
+      }
+      tail = flush_text(parser, text, tail);
+      AttributePart* part = ARENA_NEW(parser->arena, AttributePart);
+      part->key = binding.key;
+      part->path = binding.path;
+      *tail = part;
+      tail = &part->next;
+      continue;
+    }
+    if(c == '&') {
+      if(consume_reference(parser, text) == PARSE_FATAL) {
+        status = PARSE_FATAL;
+        break;
+      }
+      continue;
+    }
+    str_builder_add_char(text, take(parser));
+  }
+  if(status == PARSE_FATAL) {
+    str_builder_destroy(text);
+    return PARSE_FATAL;
+  }
+  tail = flush_text(parser, text, tail);
+  bool bound = false;
+  for(AttributePart* part = attribute->parts; part != NULL; part = part->next) {
+    bound = bound || part->key != NULL;
+  }
+  if(!bound) {
+    // Only text, which literals made: an attribute of the markup.
+    str_builder_add_char(text, '"');
+    if(attribute->parts != NULL) {
+      add_escaped(text, attribute->parts->text, true);
+    }
+    str_builder_add_char(text, '"');
+    attribute->value = arena_strdup(parser->arena, str_builder_peek(text));
+    attribute->parts = NULL;
+    str_builder_destroy(text);
+    return PARSE_OK;
+  }
+  str_builder_destroy(text);
+  const char* name = attribute->name;
+  size_t back = parser->index - start + 1;
+  if(strcmp(name, "checked") == 0 || strcmp(name, "selected") == 0 || strcmp(name, "indeterminate") == 0) {
+    parser_error_backf(parser, back, "%s is on or off, so it can't have text around a binding: bind it to a key, as in %s={on}.", name, name);
+    return PARSE_FATAL;
+  }
+  if(strcmp(name, "value") == 0 && (strcmp(element->name, "textarea") == 0 || strcmp(element->name, "select") == 0)) {
+    parser_error_backf(parser, back, "A <%s>'s value is bound to a key, as in value={text}, and can't have text around it.", element->name);
+    return PARSE_FATAL;
+  }
+  return PARSE_OK;
+}
+
 // The attributes of an element, up to and including its > or />.
 // *self_closing says which.
 static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* self_closing) {
@@ -473,6 +669,22 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
         }
         size_t start = parser->index + 1;
         take(parser);
+        // A { before the closing quote makes it text with bindings in it.
+        bool mixed = false;
+        for(size_t i = parser->index + 1; i < parser->source_len && parser->source[i] != quote; i++) {
+          if(parser->source[i] == '{') {
+            mixed = true;
+            break;
+          }
+        }
+        if(mixed) {
+          if(consume_mixed(parser, element, attribute, quote) == PARSE_FATAL) {
+            return PARSE_FATAL;
+          }
+          *tail = attribute;
+          tail = &attribute->next;
+          continue;
+        }
         while(!at_end(parser) && peek(parser) != quote) {
           take(parser);
         }

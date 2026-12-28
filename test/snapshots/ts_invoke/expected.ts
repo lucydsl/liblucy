@@ -7,11 +7,11 @@ export type MachineState = 'loading' | 'ready' | 'error';
 export type MachineEventName = 'again';
 export type MachineContextKey = 'user';
 
-export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any>, TEvent extends { type: MachineEventName }> {
-  context?: TContext;
+export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
+  context?: Partial<TContext>;
 }
 
-export interface Machine<TContext extends Record<MachineContextKey, any>, TEvent extends { type: MachineEventName }> {
+export interface Machine<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
   state: MachineState;
   context: TContext;
   send(event: TEvent | TEvent['type']): void;

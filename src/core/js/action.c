@@ -347,11 +347,20 @@ static void print_take_out(Printer* printer, const char* key, const char* actor)
 }
 
 // clear(key): every machine in the list is stopped and its view taken
-// out, and the list is empty. trim(key, count): the same for all but the
+// out, and the list is empty. stop(key): the one machine is stopped. trim(key, count): the same for all but the
 // last count, if there are more.
 static void print_clear(Printer* printer, ClearExpression* clear) {
   JSBuilder* jsb = printer->jsb;
   const char* actor = printer->actor;
+  if(clear->stop) {
+    // stop(key): the machine the key holds, if any, is stopped, and the
+    // key holds nothing.
+    js_builder_line(jsb, "machine.context.%s?.stop();", clear->key);
+    js_builder_line(jsb, "machine.context = { ...machine.context, %s: null };", clear->key);
+    // What of the view shows the key, through a path of it.
+    printer_print_view_assign(printer, clear->key, 0);
+    return;
+  }
   if(clear->keep == NULL) {
     js_builder_open(jsb, "for(const %s of machine.context.%s ?? []) {", actor, clear->key);
     js_builder_line(jsb, "%s.stop();", actor);
@@ -560,6 +569,9 @@ static TransitionAction* print_assigns(Printer* printer, TransitionAction* actio
       }
     }
     js_builder_add_str(jsb, " };\n");
+    StrSet once;
+    str_set_init(&once, printer->arena);
+    printer->view_once = &once;
     for(TransitionAction* a = action; a != end; a = a->next) {
       const char* key = action_assign(printer, a)->key;
       bool earlier = false;
@@ -572,6 +584,7 @@ static TransitionAction* print_assigns(Printer* printer, TransitionAction* actio
         printer_print_view_assign(printer, key, 0);
       }
     }
+    printer->view_once = NULL;
     return end;
   }
   js_builder_open(jsb, "{");
@@ -588,6 +601,9 @@ static TransitionAction* print_assigns(Printer* printer, TransitionAction* actio
   printer->in_assigns = false;
   js_builder_line(jsb, "machine.context = context;");
   js_builder_close(jsb, "}");
+  StrSet once;
+  str_set_init(&once, printer->arena);
+  printer->view_once = &once;
   for(TransitionAction* a = first; a != action; a = a->next) {
     const char* key = action_assign(printer, a)->key;
     // Each key once, where the run first assigns it.
@@ -610,6 +626,7 @@ static TransitionAction* print_assigns(Printer* printer, TransitionAction* actio
     }
     printer_print_view_assign(printer, key, appends);
   }
+  printer->view_once = NULL;
   return action;
 }
 

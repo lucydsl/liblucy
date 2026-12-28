@@ -43,7 +43,7 @@ machine page {
   }
 
   view {
-    <h1 title="\${x}">\`Hi\` \${name}</h1>
+    <h1 title="\${'{'}x{'}'}">\`Hi\` \${name}</h1>
     <input type="text" value={name} on:input={rename}>
     {part(status)}
     <ul>{items}</ul>

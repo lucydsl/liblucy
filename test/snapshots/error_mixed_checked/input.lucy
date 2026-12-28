@@ -1,0 +1,7 @@
+machine m {
+  initial state on {}
+
+  view {
+    <input type="checkbox" checked="{done} ">
+  }
+}

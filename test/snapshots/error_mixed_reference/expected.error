@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_mixed_reference/input.lucy[0m:5:15
+
+ [1m[31m𝒙[0m[31m &copy; isn't one of the references an attribute with bindings can have (&amp; &lt; &gt; &quot; &apos; &nbsp;, or a number like &#169;): write the character itself.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <p title="&copy; {year}">Hi</p>
+                      [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

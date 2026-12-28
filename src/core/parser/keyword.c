@@ -26,6 +26,7 @@ static const struct {
   { "remove", KEYWORD_REMOVE },
   { "clear", KEYWORD_CLEAR },
   { "trim", KEYWORD_TRIM },
+  { "stop", KEYWORD_STOP },
   { "view", KEYWORD_VIEW },
 };
 
@@ -39,6 +40,20 @@ Keyword keyword_lookup(const char* key) {
     }
   }
   return KEYWORD_NONE;
+}
+
+Keyword parser_action_keyword(const Parser* parser, const char* word) {
+  Keyword key = keyword_lookup(word);
+  if(key != KEYWORD_STOP) {
+    return key;
+  }
+  // stop is the action only when it is called, so that a state can still
+  // be called stop and be a target.
+  size_t i = parser->index + 1;
+  while(i < parser->source_len && (parser->source[i] == ' ' || parser->source[i] == '\t')) {
+    i++;
+  }
+  return i < parser->source_len && parser->source[i] == '(' ? KEYWORD_STOP : KEYWORD_NONE;
 }
 
 LocalKind local_lookup(const char* key) {

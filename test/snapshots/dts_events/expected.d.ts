@@ -15,11 +15,11 @@ export interface CounterEventData {
   user: User;
 }
 
-export interface CreateCounterOptions<TContext extends Record<CounterContextKey, any>> {
-  context?: { [K in keyof TContext]: K extends keyof CounterEventData ? (CounterEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends CounterEventData[K] ? never : CounterEventData[K]) : TContext[K] };
+export interface CreateCounterOptions<TContext extends Record<CounterContextKey, any> = Record<CounterContextKey, any>> {
+  context?: { [K in keyof TContext]?: K extends keyof CounterEventData ? (CounterEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends CounterEventData[K] ? never : CounterEventData[K]) : TContext[K] };
 }
 
-export interface CounterMachine<TContext extends Record<CounterContextKey, any>> {
+export interface CounterMachine<TContext extends Record<CounterContextKey, any> = Record<CounterContextKey, any>> {
   state: CounterState;
   context: TContext;
   send(event: CounterEvent | 'reset'): void;
