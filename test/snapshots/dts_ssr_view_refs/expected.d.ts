@@ -7,7 +7,7 @@ export interface LineRefs {
   row: HTMLLIElement | null;
 }
 
-export interface CreateLineOptions<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }> {
+export interface CreateLineOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }> {
   context: Partial<TContext> & LineInput;
   actions: {
     select: (context: TContext, event: Extract<TEvent, { type: 'pick' }>, refs: LineRefs) => void;
@@ -17,16 +17,25 @@ export interface CreateLineOptions<TContext extends Record<string, any> & LineIn
 export interface LineMachine<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }> {
   state: LineState;
   context: TContext;
-  render(): string;
+  dom: DocumentFragment;
+  nodes: ChildNode[];
   send(event: TEvent | TEvent['type']): void;
   subscribe(listener: (machine: LineMachine<TContext, TEvent>) => void): () => void;
   start(): LineMachine<TContext, TEvent>;
   stop(): void;
 }
 
-export type LineServerMachine<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }> = LineMachine<TContext, TEvent>;
+export interface LineServerMachine<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }> {
+  state: LineState;
+  context: TContext;
+  render(): string;
+  send(event: TEvent | TEvent['type']): void;
+  subscribe(listener: (machine: LineServerMachine<TContext, TEvent>) => void): () => void;
+  start(): LineServerMachine<TContext, TEvent>;
+  stop(): void;
+}
 
-export function createLine<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }>(options: CreateLineOptions<TContext, TEvent>): LineMachine<TContext, TEvent>;
+export function createLine<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }>(options: CreateLineOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? LineServerMachine<TContext, TEvent> : LineMachine<TContext, TEvent>;
 
 export type ConsoleState = 'ready' | 'loading' | 'waiting';
 export type ConsoleEventName = 'reset' | 'submit' | 'load';
@@ -39,7 +48,7 @@ export interface ConsoleRefs {
   status: HTMLParagraphElement | null;
 }
 
-export interface CreateConsoleOptions<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
+export interface CreateConsoleOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
   context?: Partial<TContext>;
   actions: {
     selectLine: (context: any, event: any, refs: any) => void;
@@ -61,13 +70,22 @@ export interface CreateConsoleOptions<TContext extends Record<ConsoleContextKey,
 export interface ConsoleMachine<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
   state: ConsoleState;
   context: TContext;
-  render(): string;
+  dom: DocumentFragment;
+  nodes: ChildNode[];
   send(event: TEvent | TEvent['type']): void;
   subscribe(listener: (machine: ConsoleMachine<TContext, TEvent>) => void): () => void;
   start(): ConsoleMachine<TContext, TEvent>;
   stop(): void;
 }
 
-export type ConsoleServerMachine<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> = ConsoleMachine<TContext, TEvent>;
+export interface ConsoleServerMachine<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
+  state: ConsoleState;
+  context: TContext;
+  render(): string;
+  send(event: TEvent | TEvent['type']): void;
+  subscribe(listener: (machine: ConsoleServerMachine<TContext, TEvent>) => void): () => void;
+  start(): ConsoleServerMachine<TContext, TEvent>;
+  stop(): void;
+}
 
-export function createConsole<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }>(options: CreateConsoleOptions<TContext, TEvent>): ConsoleMachine<TContext, TEvent>;
+export function createConsole<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }>(options: CreateConsoleOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? ConsoleServerMachine<TContext, TEvent> : ConsoleMachine<TContext, TEvent>;

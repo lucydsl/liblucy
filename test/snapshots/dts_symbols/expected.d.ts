@@ -2,7 +2,7 @@ export type MachineState = 'idle' | 'loading' | 'loaded' | 'homescreen';
 export type MachineEventName = 'next';
 export type MachineContextKey = 'name' | 'count' | 'todo';
 
-export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
+export interface CreateMachineOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
   context?: Partial<TContext>;
   actions: {
     log: (context: TContext, event: TEvent) => void;
@@ -35,4 +35,4 @@ export interface Machine<TContext extends Record<MachineContextKey, any> = Recor
   stop(): void;
 }
 
-export default function createMachine<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }>(options: CreateMachineOptions<TContext, TEvent>): Machine<TContext, TEvent>;
+export default function createMachine<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }>(options: CreateMachineOptions<TSide, TContext, TEvent>): Machine<TContext, TEvent>;

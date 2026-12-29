@@ -15,7 +15,7 @@ export interface ChoiceInput {
   label: unknown;
 }
 
-export interface CreateChoiceOptions<TContext extends Record<string, any> & ChoiceInput = Record<string, any> & ChoiceInput, TEvent extends { type: string } = { type: string }> {
+export interface CreateChoiceOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & ChoiceInput = Record<string, any> & ChoiceInput, TEvent extends { type: string } = { type: string }> {
   context: Partial<TContext> & ChoiceInput;
 }
 
@@ -40,7 +40,7 @@ export interface ChoiceServerMachine<TContext extends Record<string, any> & Choi
   stop(): void;
 }
 
-export function createChoice<TContext extends Record<string, any> & ChoiceInput = Record<string, any> & ChoiceInput, TEvent extends { type: string } = { type: string }>(options: CreateChoiceOptions<TContext, TEvent>): ChoiceMachine<TContext, TEvent>;
+export function createChoice<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & ChoiceInput = Record<string, any> & ChoiceInput, TEvent extends { type: string } = { type: string }>(options: CreateChoiceOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? ChoiceServerMachine<TContext, TEvent> : ChoiceMachine<TContext, TEvent>;
 export function createChoice({ context = {} }: any = {}): any {
   choiceView ??= template('<option><!></option>');
   const dom = choiceView.cloneNode(true);
@@ -99,7 +99,7 @@ export interface CardInput {
   status?: string;
 }
 
-export interface CreateCardOptions<TContext extends Record<CardContextKey, any> & CardInput = Record<CardContextKey, any> & CardInput, TEvent extends { type: CardEventName } = { type: CardEventName }> {
+export interface CreateCardOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<CardContextKey, any> & CardInput = Record<CardContextKey, any> & CardInput, TEvent extends { type: CardEventName } = { type: CardEventName }> {
   context?: Partial<TContext> & CardInput;
 }
 
@@ -124,7 +124,7 @@ export interface CardServerMachine<TContext extends Record<CardContextKey, any> 
   stop(): void;
 }
 
-export function createCard<TContext extends Record<CardContextKey, any> & CardInput = Record<CardContextKey, any> & CardInput, TEvent extends { type: CardEventName } = { type: CardEventName }>(options?: CreateCardOptions<TContext, TEvent>): CardMachine<TContext, TEvent>;
+export function createCard<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<CardContextKey, any> & CardInput = Record<CardContextKey, any> & CardInput, TEvent extends { type: CardEventName } = { type: CardEventName }>(options?: CreateCardOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? CardServerMachine<TContext, TEvent> : CardMachine<TContext, TEvent>;
 export function createCard({ context = {} }: any = {}): any {
   context = { status: 'idle', ...context };
   cardView ??= template('<div title="{x} ©"><a><!></a><input><select><!></select><span class="fixed x 7"><!></span></div>');

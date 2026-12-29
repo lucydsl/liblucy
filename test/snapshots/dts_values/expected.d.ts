@@ -12,7 +12,7 @@ export interface SessionEventData {
   user: User;
 }
 
-export interface CreateSessionOptions<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
+export interface CreateSessionOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
   context?: { [K in keyof TContext]?: K extends keyof SessionEventData ? (SessionEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends SessionEventData[K] ? never : SessionEventData[K]) : TContext[K] };
 }
 
@@ -25,7 +25,7 @@ export interface SessionMachine<TContext extends Record<SessionContextKey, any> 
   stop(): void;
 }
 
-export function createSession<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>>(options?: CreateSessionOptions<TContext>): SessionMachine<TContext>;
+export function createSession<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>>(options?: CreateSessionOptions<TSide, TContext>): SessionMachine<TContext>;
 
 export type SettingsState = 'shown';
 export interface SettingsInput {
@@ -33,7 +33,7 @@ export interface SettingsInput {
   size?: number;
 }
 
-export interface CreateSettingsOptions<TContext extends Record<string, any> & SettingsInput = Record<string, any> & SettingsInput, TEvent extends { type: string } = { type: string }> {
+export interface CreateSettingsOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & SettingsInput = Record<string, any> & SettingsInput, TEvent extends { type: string } = { type: string }> {
   context?: Partial<TContext> & SettingsInput;
 }
 
@@ -46,4 +46,4 @@ export interface SettingsMachine<TContext extends Record<string, any> & Settings
   stop(): void;
 }
 
-export function createSettings<TContext extends Record<string, any> & SettingsInput = Record<string, any> & SettingsInput, TEvent extends { type: string } = { type: string }>(options?: CreateSettingsOptions<TContext, TEvent>): SettingsMachine<TContext, TEvent>;
+export function createSettings<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & SettingsInput = Record<string, any> & SettingsInput, TEvent extends { type: string } = { type: string }>(options?: CreateSettingsOptions<TSide, TContext, TEvent>): SettingsMachine<TContext, TEvent>;

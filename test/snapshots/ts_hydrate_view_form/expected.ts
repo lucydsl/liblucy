@@ -44,10 +44,9 @@ export type FormState = 'editing' | 'saving' | 'failed';
 export type FormEventName = 'input' | 'submit' | 'retry';
 export type FormContextKey = 'note';
 
-export interface CreateFormOptions<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
+export type CreateFormOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> = {
   context?: Partial<TContext>;
-  hydrate: ParentNode;
-}
+} & (TSide extends 'ssr' ? unknown : { hydrate: ParentNode });
 
 export interface FormMachine<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
   state: FormState;
@@ -69,7 +68,7 @@ export interface FormServerMachine<TContext extends Record<FormContextKey, any> 
   stop(): void;
 }
 
-export function createForm<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }>(options: CreateFormOptions<TContext, TEvent>): FormMachine<TContext, TEvent>;
+export function createForm<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }>(...options: TSide extends 'ssr' ? [options?: CreateFormOptions<TSide, TContext, TEvent>] : [options: CreateFormOptions<TSide, TContext, TEvent>]): TSide extends 'ssr' ? FormServerMachine<TContext, TEvent> : FormMachine<TContext, TEvent>;
 export function createForm({ context = {}, hydrate }: any = {}): any {
   const nodes = [...hydrate.childNodes];
   const form = hydrate.firstChild;

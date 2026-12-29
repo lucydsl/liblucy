@@ -8,7 +8,7 @@ export interface TimerInput {
   owner: unknown;
 }
 
-export interface CreateTimerOptions<TContext extends Record<TimerContextKey, any> & TimerInput = Record<TimerContextKey, any> & TimerInput, TEvent extends { type: TimerEventName } = { type: TimerEventName }> {
+export interface CreateTimerOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<TimerContextKey, any> & TimerInput = Record<TimerContextKey, any> & TimerInput, TEvent extends { type: TimerEventName } = { type: TimerEventName }> {
   context: Partial<TContext> & TimerInput;
 }
 
@@ -21,13 +21,13 @@ export interface TimerMachine<TContext extends Record<TimerContextKey, any> & Ti
   stop(): void;
 }
 
-export function createTimer<TContext extends Record<TimerContextKey, any> & TimerInput = Record<TimerContextKey, any> & TimerInput, TEvent extends { type: TimerEventName } = { type: TimerEventName }>(options: CreateTimerOptions<TContext, TEvent>): TimerMachine<TContext, TEvent>;
+export function createTimer<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<TimerContextKey, any> & TimerInput = Record<TimerContextKey, any> & TimerInput, TEvent extends { type: TimerEventName } = { type: TimerEventName }>(options: CreateTimerOptions<TSide, TContext, TEvent>): TimerMachine<TContext, TEvent>;
 
 export type PageState = 'ready';
 export type PageEventName = 'add' | 'named';
 export type PageContextKey = 'timer';
 
-export interface CreatePageOptions<TContext extends Record<PageContextKey, any> = Record<PageContextKey, any>, TEvent extends { type: PageEventName } = { type: PageEventName }> {
+export interface CreatePageOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<PageContextKey, any> = Record<PageContextKey, any>, TEvent extends { type: PageEventName } = { type: PageEventName }> {
   context?: Partial<TContext>;
 }
 
@@ -40,4 +40,4 @@ export interface PageMachine<TContext extends Record<PageContextKey, any> = Reco
   stop(): void;
 }
 
-export function createPage<TContext extends Record<PageContextKey, any> = Record<PageContextKey, any>, TEvent extends { type: PageEventName } = { type: PageEventName }>(options?: CreatePageOptions<TContext, TEvent>): PageMachine<TContext, TEvent>;
+export function createPage<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<PageContextKey, any> = Record<PageContextKey, any>, TEvent extends { type: PageEventName } = { type: PageEventName }>(options?: CreatePageOptions<TSide, TContext, TEvent>): PageMachine<TContext, TEvent>;

@@ -5,7 +5,7 @@ export interface TodoItemInput {
   list: unknown;
 }
 
-export interface CreateTodoItemOptions<TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
+export interface CreateTodoItemOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
   context: Partial<TContext> & TodoItemInput;
   assigns: {
     summarise: (context: TContext, event: Extract<TEvent, { type: 'report' }>) => unknown;
@@ -23,4 +23,4 @@ export interface TodoItemMachine<TContext extends Record<string, any> & TodoItem
   stop(): void;
 }
 
-export function createTodoItem<TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }>(options: CreateTodoItemOptions<TContext, TEvent>): TodoItemMachine<TContext, TEvent>;
+export function createTodoItem<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }>(options: CreateTodoItemOptions<TSide, TContext, TEvent>): TodoItemMachine<TContext, TEvent>;

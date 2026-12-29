@@ -3,3 +3,4 @@ dist/
 build/
 
 test/demos/editable-title/machine.js
+node_modules/
