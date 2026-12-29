@@ -149,7 +149,9 @@ typedef struct ViewNode {
   // {!key}: the key's value negated.
   bool negate;
   // The text of a text node. For a key shown in a state's part, the
-  // printer keeps the name of its text node's variable here.
+  // printer keeps the name of its text node's variable here, and for a
+  // machine kept in a key, the name of the variable holding the machine
+  // whose view is shown.
   const char* text;
   ViewAttribute* attributes;
   struct ViewNode* child;
@@ -157,11 +159,12 @@ typedef struct ViewNode {
   // The variable the printer finds the node by, if it needs one. Set by
   // the printer.
   const char* var;
-  // For a list of machines inside a <select value={key}>, the select,
-  // whose value is set again when the list changes. Set by the printer.
+  // For a list of machines (or a machine kept in a key) inside a
+  // <select value={key}>, the select, whose value is set again when the
+  // list changes. Set by the printer.
   struct ViewNode* select;
-  // For a list of machines, that it is in a state's part, which may not
-  // be made yet. Set by the printer.
+  // For a list of machines (or a machine kept in a key), that it is in a
+  // state's part, which may not be made yet. Set by the printer.
   bool in_part;
   // Where the node starts in the source, for warnings about it.
   size_t start;

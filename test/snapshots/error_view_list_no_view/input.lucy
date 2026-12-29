@@ -1,0 +1,15 @@
+// A view that shows a list of machines needs each machine appended to it
+// to have a view of its own to show.
+machine task {
+  initial state pending {}
+}
+
+machine board {
+  initial state ready {
+    add => append(tasks, spawn(task))
+  }
+
+  view {
+    <ul>{tasks}</ul>
+  }
+}

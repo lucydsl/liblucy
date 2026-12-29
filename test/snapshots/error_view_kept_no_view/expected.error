@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_view_kept_no_view/input.lucy[0m:13:23
+
+ [1m[31m𝒙[0m[31m The view shows the machine kept in [link], but machine [timer], which is spawned into it, has no view to show. Give timer a view { }, or show something of it through a path, as {link.state}.
+
+[0m[1m[37m    11[0m │ 
+[1m[37m    12[0m │   view {
+[1m[37m    13[0m │     <div class="clock">{link}</div>
+                               [1m[31m˄[0m
+[1m[37m    14[0m │   }
+[1m[37m    15[0m │ }
+
+
+Compilation failed!

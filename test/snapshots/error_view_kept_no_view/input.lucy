@@ -1,0 +1,15 @@
+// A view that shows the machine kept in a key needs that machine to have a
+// view of its own to show.
+machine timer {
+  initial state ticking {}
+}
+
+machine clock {
+  initial state ready {
+    start => assign(link, spawn(timer))
+  }
+
+  view {
+    <div class="clock">{link}</div>
+  }
+}
