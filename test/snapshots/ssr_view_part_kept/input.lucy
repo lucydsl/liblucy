@@ -1,0 +1,38 @@
+// A state's part can show a machine kept in a key, as it can a list. Its
+// marker and the machine shown are the factory's, so an assign reaches
+// them once the part is made, and the part shows the key's machine when
+// it is. A view or a part whose top level has a kept machine has nodes
+// that come and go, and one that starts with it starts with a <!>.
+machine panel {
+  input title
+
+  initial state shown {}
+
+  view {
+    <h3>{title}</h3>
+  }
+}
+
+machine page {
+  initial state closed {
+    @entry => assign(header, spawn(panel) { title = 'Top' })
+    show => assign(body, spawn(panel) { title = event.data })
+    open => open
+  }
+
+  state open {
+    show => assign(body, spawn(panel) { title = event.data })
+    close => closed
+    hide => stop(body)
+
+    view(main) {
+      {body}
+      <p>end</p>
+    }
+  }
+
+  view {
+    {header}
+    <main>{part(main)}</main>
+  }
+}

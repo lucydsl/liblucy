@@ -1,0 +1,23 @@
+// A machine's nodes can be in one place only, so a machine kept in a key
+// and shown twice is shown only in the first place, with a warning at the
+// second, in the view or a part, as for a list (home#26).
+machine panel {
+  initial state shown {}
+  view {
+    <p>panel</p>
+  }
+}
+
+machine page {
+  initial state open {
+    @entry => assign(link, spawn(panel))
+    view(body) {
+      <div>{link}</div>
+    }
+  }
+  view {
+    <main>{link}</main>
+    <aside>{link}</aside>
+    {part(body)}
+  }
+}

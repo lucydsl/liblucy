@@ -125,10 +125,14 @@ typedef struct JSView {
   // the marker they go before.
   StrMap* lists;
   StrMap* slots;
+  // By key, the ViewNode marking where the view of the machine kept in
+  // the key goes (assign(key, spawn(...))). Its var is the marker, and
+  // its text the variable holding the machine whose view is shown there.
+  StrMap* kept;
   // The names the view's variables have taken.
   StrSet names;
   // Its top level has nodes that come and go (a key's text, a list, a
-  // part), so its nodes are a getter: from first to last, the variables
+  // kept machine, a part), so its nodes are a getter: from first to last, the variables
   // of the view's first and last nodes; or, for a machine that adopts,
   // its hydrate option's children.
   bool live_nodes;

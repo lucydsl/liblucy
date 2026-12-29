@@ -108,6 +108,21 @@ static bool shows_list(StrSet* lists, const ViewNode* node) {
   return node->path == NULL && !node->negate && str_set_contains(lists, node->name);
 }
 
+// Whether a value of the view shows the machine kept in a key: a key that
+// assign spawns into, as it is. One that append adds to as well is a
+// list (the compiler warns about it).
+static bool shows_kept(StrSet* lists, StrSet* kept, const ViewNode* node) {
+  return node->path == NULL && !node->negate && str_set_contains(kept, node->name) && !str_set_contains(lists, node->name);
+}
+
+// Whether a value of the view shows machines' views: a list's, or the one
+// a key keeps.
+static bool shows_machines(StrSet* lists, StrSet* kept, const ViewNode* node) {
+  return shows_list(lists, node) || shows_kept(lists, kept, node);
+}
+
+static void collect_lists(Printer* printer, JSState* state, StrSet* lists, StrSet* kept);
+
 // What a binding reads, as JavaScript: context.key, context.user?.name,
 // !context.done. Each name after the key may not be there, so it is
 // read with ?.
@@ -289,6 +304,80 @@ static void prepare_parts(Printer* printer, JSMachine* machine, JSState* state) 
   }
 }
 
+// The first node of the view, or of a part, that shows the machines of
+// each key: a list's, or the one a key keeps.
+static void find_shown(ViewNode* node, StrSet* lists, StrSet* kept, StrMap* shown) {
+  for(; node != NULL; node = node->next) {
+    if(node->type == VIEW_VALUE && shows_machines(lists, kept, node) && str_map_get(shown, node->name) == NULL) {
+      str_map_set(shown, node->name, node);
+    }
+    find_shown(node->child, lists, kept, shown);
+  }
+}
+
+static void find_parts_shown(JSState* state, StrSet* lists, StrSet* kept, StrMap* shown) {
+  for(; state != NULL; state = state->next) {
+    find_shown(state->node->part, lists, kept, shown);
+    find_parts_shown(state->child, lists, kept, shown);
+  }
+}
+
+typedef struct ShownCheck {
+  StrSet* lists;
+  StrMap* shown;
+  // The keys an error was reported for, so it is once each.
+  StrSet reported;
+} ShownCheck;
+
+// A machine of this file spawned into a key the view shows has to have a
+// view of its own to show. One from elsewhere can't be checked.
+static void check_spawn_views(Printer* printer, TransitionAction* action, void* data) {
+  ShownCheck* check = data;
+  for(; action != NULL; action = action->next) {
+    AssignExpression* assign = printer_action_spawn(printer, action);
+    if(assign == NULL) {
+      continue;
+    }
+    ViewNode* node = str_map_get(check->shown, assign->key);
+    Expression* target = ((SpawnExpression*)assign->value)->target;
+    if(node == NULL || target->type != EXPRESSION_IDENTIFIER) {
+      continue;
+    }
+    const char* name = ((IdentifierExpression*)target)->name;
+    JSMachine* child = printer_find_machine(printer, name);
+    if(child == NULL || child->node->has_view || !str_set_add(&check->reported, assign->key)) {
+      continue;
+    }
+    StrBuilder* sb = str_builder_create();
+    if(str_set_contains(check->lists, assign->key)) {
+      str_builder_add_format(sb,
+        "The view shows the list [%s], but machine [%s], which is appended to it, has no view to show. Give %s a view { }, or show something of the list through a path, as {%s.length}.",
+        assign->key, name, name, assign->key);
+    } else {
+      str_builder_add_format(sb,
+        "The view shows the machine kept in [%s], but machine [%s], which is spawned into it, has no view to show. Give %s a view { }, or show something of it through a path, as {%s.state}.",
+        assign->key, name, name, assign->key);
+    }
+    printer_error_at(printer, node->start, str_builder_peek(sb));
+    str_builder_destroy(sb);
+  }
+}
+
+static void visit_actions(Printer* printer, JSState* state, void (*visit)(Printer*, TransitionAction*, void*), void* data);
+
+static void check_shown_machines(Printer* printer, JSMachine* machine) {
+  StrSet lists;
+  StrSet kept;
+  str_set_init(&lists, printer->arena);
+  str_set_init(&kept, printer->arena);
+  collect_lists(printer, machine->states, &lists, &kept);
+  ShownCheck check = { .lists = &lists, .shown = str_map_create(printer->arena) };
+  str_set_init(&check.reported, printer->arena);
+  find_shown(machine->node->view, &lists, &kept, check.shown);
+  find_parts_shown(machine->states, &lists, &kept, check.shown);
+  visit_actions(printer, machine->states, check_spawn_views, &check);
+}
+
 void printer_prepare_views(Printer* printer) {
   printer_mark_spawned(printer);
   for(JSMachine* machine = printer->machines; machine != NULL; machine = machine->next) {
@@ -297,6 +386,7 @@ void printer_prepare_views(Printer* printer) {
     if(node->has_view) {
       JSView* view = ARENA_NEW(printer->arena, JSView);
       view->lists = str_map_create(printer->arena);
+      view->kept = str_map_create(printer->arena);
       view->slots = str_map_create(printer->arena);
       str_set_init(&view->names, printer->arena);
       for(size_t i = 0; taken_names[i] != NULL; i++) {
@@ -321,6 +411,7 @@ void printer_prepare_views(Printer* printer) {
       StrMap* seen = str_map_create(printer->arena);
       collect_refs(printer, view, seen, node->view, NULL, false);
       collect_part_refs(printer, view, seen, machine->states);
+      check_shown_machines(printer, machine);
     }
     prepare_parts(printer, machine, machine->states);
   }
@@ -563,8 +654,10 @@ typedef struct Walk {
   bool in_part;
   // The keys the machine assigns, whose text changes.
   StrSet* assigned;
-  // The keys it appends to, which are lists of machines.
+  // The keys it appends to, which are lists of machines, and the ones it
+  // spawns one machine into, which it keeps.
   StrSet* lists;
+  StrSet* kept;
   // The <select value={key}> the walk is inside, if any.
   ViewNode* select;
 } Walk;
@@ -606,7 +699,7 @@ static const char* node_var_base(Walk* walk, ViewNode* node) {
     case VIEW_ELEMENT:
       return tag_name(printer, node->name);
     case VIEW_VALUE:
-      return printer_concat(printer, node->name, shows_list(walk->lists, node) ? "End" : "Marker");
+      return printer_concat(printer, node->name, shows_machines(walk->lists, walk->kept, node) ? "End" : "Marker");
     case VIEW_PART:
       return printer_concat(printer, node->name, "Slot");
     case VIEW_TEXT:
@@ -736,6 +829,21 @@ static bool show_list_once(Walk* walk, ViewNode* node) {
   return true;
 }
 
+// The same for the machine kept in a key, which an assign of the key
+// reaches.
+static bool show_kept_once(Walk* walk, ViewNode* node) {
+  if(str_map_get(walk->view->kept, node->name) != NULL) {
+    printer_warn_at(walk->printer, node->start,
+      "The view shows the machine kept in [%s] more than once, but a machine's nodes can be in one place only: it is shown only in the first.\n",
+      node->name);
+    return false;
+  }
+  str_map_set(walk->view->kept, node->name, node);
+  node->select = walk->select;
+  node->in_part = walk->in_part;
+  return true;
+}
+
 // Whether an element is named with ref:.
 static bool has_ref(const ViewNode* node) {
   for(const ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
@@ -748,7 +856,8 @@ static bool has_ref(const ViewNode* node) {
 
 // A part's text nodes that show assigned keys are the factory's variables,
 // so an assign can reach them, declared before the part is made. Each one's
-// name is kept in its node's text. So are the markers of its lists, the
+// name is kept in its node's text. So are the markers of its lists and of
+// the machines it keeps (with the machine shown, in the node's text), the
 // elements an assign changes (a select whose options are a list, for one),
 // and the ones named with ref:, which entering the state puts in the refs.
 static void declare_part_texts(Walk* walk, ViewNode* node) {
@@ -757,6 +866,13 @@ static void declare_part_texts(Walk* walk, ViewNode* node) {
       if(str_map_get(walk->view->lists, node->name) == NULL) {
         node->var = view_name(walk->printer, walk->view, printer_concat(walk->printer, node->name, "End"));
         js_builder_line(walk->printer->jsb, "let %s;", node->var);
+      }
+    } else if(node->type == VIEW_VALUE && shows_kept(walk->lists, walk->kept, node)) {
+      if(str_map_get(walk->view->kept, node->name) == NULL) {
+        node->var = view_name(walk->printer, walk->view, printer_concat(walk->printer, node->name, "End"));
+        node->text = view_name(walk->printer, walk->view, printer_concat(walk->printer, node->name, "Shown"));
+        js_builder_line(walk->printer->jsb, "let %s;", node->var);
+        js_builder_line(walk->printer->jsb, "let %s;", node->text);
       }
     } else if(node->type == VIEW_VALUE && str_set_contains(walk->assigned, node->name)) {
       node->text = add_text(walk, node);
@@ -847,6 +963,22 @@ static void print_wiring(Walk* walk, ViewNode* node) {
           js_builder_open(jsb, "for(const %s of %s.%s ?? []) {", printer->actor, context_of(walk), key);
           js_builder_line(jsb, "%s.before(...%s.%s);", node->var, printer->actor, printer->nodes);
           js_builder_close(jsb, "}");
+        } else if(shows_kept(walk->lists, walk->kept, node)) {
+          if(!show_kept_once(walk, node)) {
+            break;
+          }
+          // The machine whose view is shown is kept, so an assign of the
+          // key can take its nodes out. In a part, it and the marker are
+          // the factory's variables, declared before the part is made.
+          if(walk->in_part) {
+            js_builder_line(jsb, "%s = %s.%s;", node->text, context_of(walk), key);
+          } else {
+            node->text = view_name(printer, walk->view, printer_concat(printer, key, "Shown"));
+            js_builder_line(jsb, "let %s = %s.%s;", node->text, context_of(walk), key);
+          }
+          js_builder_open(jsb, "if(%s) {", node->text);
+          js_builder_line(jsb, "%s.before(...%s.%s);", node->var, node->text, printer->nodes);
+          js_builder_close(jsb, "}");
         } else if(str_set_contains(walk->assigned, key)) {
           // Assigned, so its text node is kept, to change. A part's was
           // declared, and named, before the function that makes the part.
@@ -873,39 +1005,53 @@ static void print_wiring(Walk* walk, ViewNode* node) {
   }
 }
 
-// Collect the keys a machine's actions assign, and the ones they append to.
-static void collect_actions(Printer* printer, TransitionAction* action, StrSet* lists) {
-  for(; action != NULL; action = action->next) {
-    AssignExpression* assign = printer_action_spawn(printer, action);
-    if(assign != NULL && assign->append) {
-      str_set_add(lists, assign->key);
-    }
-  }
-}
-
-static void collect_transitions(Printer* printer, TransitionNode* transition, StrSet* lists) {
+// Call visit with each list of actions of the states: their entry and
+// exit actions and each transition's.
+static void visit_transitions(Printer* printer, TransitionNode* transition, void (*visit)(Printer*, TransitionAction*, void*), void* data) {
   for(; transition != NULL; transition = transition->next) {
-    collect_actions(printer, transition->action, lists);
+    visit(printer, transition->action, data);
   }
 }
 
-static void collect_lists(Printer* printer, JSState* state, StrSet* lists) {
+static void visit_actions(Printer* printer, JSState* state, void (*visit)(Printer*, TransitionAction*, void*), void* data) {
   for(; state != NULL; state = state->next) {
     StateNode* node = state->node;
     if(node->entry != NULL) {
-      collect_actions(printer, node->entry->action, lists);
+      visit(printer, node->entry->action, data);
     }
     if(node->exit != NULL) {
-      collect_actions(printer, node->exit->action, lists);
+      visit(printer, node->exit->action, data);
     }
-    collect_transitions(printer, node->event_transition, lists);
-    collect_transitions(printer, node->immediate_transition, lists);
-    collect_transitions(printer, node->delay_transition, lists);
+    visit_transitions(printer, node->event_transition, visit, data);
+    visit_transitions(printer, node->immediate_transition, visit, data);
+    visit_transitions(printer, node->delay_transition, visit, data);
     if(node->invoke != NULL) {
-      collect_transitions(printer, node->invoke->event_transition, lists);
+      visit_transitions(printer, node->invoke->event_transition, visit, data);
     }
-    collect_lists(printer, state->child, lists);
+    visit_actions(printer, state->child, visit, data);
   }
+}
+
+typedef struct SpawnKeys {
+  StrSet* lists;
+  StrSet* kept;
+} SpawnKeys;
+
+// Collect the keys a machine's actions append to, and the ones they spawn
+// one machine into.
+static void collect_actions(Printer* printer, TransitionAction* action, void* data) {
+  SpawnKeys* keys = data;
+  for(; action != NULL; action = action->next) {
+    AssignExpression* assign = printer_action_spawn(printer, action);
+    if(assign != NULL) {
+      str_set_add(assign->append ? keys->lists : keys->kept, assign->key);
+    }
+  }
+}
+
+static void collect_lists(Printer* printer, JSState* state, StrSet* lists, StrSet* kept) {
+  SpawnKeys keys = { .lists = lists, .kept = kept };
+  visit_actions(printer, state, collect_actions, &keys);
 }
 
 /*
@@ -914,19 +1060,19 @@ static void collect_lists(Printer* printer, JSState* state, StrSet* lists) {
  * a machine that makes its own finds them in its clone, except that each
  * key's text, list and part is between <!--[--> and <!--]--> markers, and
  * so has no fixed number of nodes: the walk goes on from its end. A key's
- * text node is kept; a list's machines and a state's part are cleared,
- * to be made again as the machine starts. Nothing is set that the server
+ * text node is kept; a list's machines, a kept machine and a state's part
+ * are cleared, to be made again as the machine starts. Nothing is set that the server
  * already rendered.
  */
 
-static void find_regions(Printer* printer, ViewNode* node, StrSet* lists, AdoptNeeds* needs) {
+static void find_regions(Printer* printer, ViewNode* node, StrSet* lists, StrSet* kept, AdoptNeeds* needs) {
   for(; node != NULL; node = node->next) {
-    if(node->type == VIEW_PART || (node->type == VIEW_VALUE && shows_list(lists, node))) {
+    if(node->type == VIEW_PART || (node->type == VIEW_VALUE && shows_machines(lists, kept, node))) {
       needs->clear = true;
     } else if(node->type == VIEW_VALUE) {
       needs->claim = true;
     }
-    find_regions(printer, node->child, lists, needs);
+    find_regions(printer, node->child, lists, kept, needs);
   }
 }
 
@@ -976,9 +1122,11 @@ static void find_adopt_needs(Printer* printer, AdoptNeeds* needs) {
     }
     if(machine->adopts) {
       StrSet lists;
+      StrSet kept;
       str_set_init(&lists, printer->arena);
-      collect_lists(printer, machine->states, &lists);
-      find_regions(printer, machine->node->view, &lists, needs);
+      str_set_init(&kept, printer->arena);
+      collect_lists(printer, machine->states, &lists, &kept);
+      find_regions(printer, machine->node->view, &lists, &kept, needs);
     }
   }
 }
@@ -998,13 +1146,13 @@ static bool listens(ViewNode* node) {
 }
 
 // Whether the adopting walk has to find node: it changes, listens, is a
-// list or a part, or is on the way to one of those.
+// list, a kept machine or a part, or is on the way to one of those.
 static bool adopt_needs_var(Walk* walk, ViewNode* node) {
   switch(node->type) {
     case VIEW_PART:
       return true;
     case VIEW_VALUE:
-      return shows_list(walk->lists, node) || str_set_contains(walk->assigned, node->name);
+      return shows_machines(walk->lists, walk->kept, node) || str_set_contains(walk->assigned, node->name);
     case VIEW_TEXT:
       return false;
     case VIEW_ELEMENT:
@@ -1053,7 +1201,7 @@ static void print_adopt_walk(Walk* walk, const char* parent, ViewNode* children)
         break;
       }
       case VIEW_VALUE: {
-        if(shows_list(walk->lists, child)) {
+        if(shows_machines(walk->lists, walk->kept, child)) {
           child->var = view_name(printer, walk->view, printer_concat(printer, child->name, "End"));
           js_builder_line(jsb, "const %s = %s(%s);", child->var, printer->clear_region, path);
           next = printer_concat(printer, child->var, ".nextSibling");
@@ -1091,7 +1239,7 @@ static void print_adopt_walk(Walk* walk, const char* parent, ViewNode* children)
 }
 
 // After the walk: the listeners, the bindings that assigns change, and
-// the lists filled again.
+// the lists and kept machines shown again.
 static void print_adopt_wiring(Walk* walk, ViewNode* node) {
   Printer* printer = walk->printer;
   JSBuilder* jsb = printer->jsb;
@@ -1133,6 +1281,15 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
       js_builder_open(jsb, "for(const %s of context.%s ?? []) {", printer->actor, node->name);
       js_builder_line(jsb, "%s.before(...%s.%s);", node->var, printer->actor, printer->nodes);
       js_builder_close(jsb, "}");
+    } else if(node->type == VIEW_VALUE && node->var != NULL && shows_kept(walk->lists, walk->kept, node)) {
+      if(!show_kept_once(walk, node)) {
+        continue;
+      }
+      node->text = view_name(printer, walk->view, printer_concat(printer, node->name, "Shown"));
+      js_builder_line(jsb, "let %s = context.%s;", node->text, node->name);
+      js_builder_open(jsb, "if(%s) {", node->text);
+      js_builder_line(jsb, "%s.before(...%s.%s);", node->var, node->text, printer->nodes);
+      js_builder_close(jsb, "}");
     }
   }
 }
@@ -1157,17 +1314,18 @@ static void print_part_makers(Walk* walk, JSState* state) {
       walk->in_part = true;
       declare_part_texts(walk, nodes);
       js_builder_line(jsb, "let %s;", state->part_var);
-      // A list at its top level adds and takes out nodes there, so the
-      // part is kept as its fragment, from its first node, and put back in
-      // it when the state is left (see printer_print_part_exit). If it
-      // starts with the list, a <!> marks the start.
+      // A list (or a kept machine) at its top level adds and takes out
+      // nodes there, so the part is kept as its fragment, from its first
+      // node, and put back in it when the state is left (see
+      // printer_print_part_exit). If it starts with the list, a <!> marks
+      // the start.
       bool live = false;
       for(ViewNode* node = nodes; node != NULL; node = node->next) {
-        if(node->type == VIEW_VALUE && shows_list(walk->lists, node)) {
+        if(node->type == VIEW_VALUE && shows_machines(walk->lists, walk->kept, node)) {
           live = true;
         }
       }
-      bool anchor = live && nodes->type == VIEW_VALUE && shows_list(walk->lists, nodes);
+      bool anchor = live && nodes->type == VIEW_VALUE && shows_machines(walk->lists, walk->kept, nodes);
       if(live) {
         state->part_start = view_name(printer, walk->view, printer_concat(printer, state->part_var, "Start"));
         js_builder_line(jsb, "let %s;", state->part_start);
@@ -1201,8 +1359,8 @@ static void print_part_makers(Walk* walk, JSState* state) {
 /*
  * The ssr target. A machine's view is the string render() returns, made
  * from its state and context when it is called: one template literal, with
- * each key's text escaped, each machine of a list rendered, and a state's
- * part written while the machine is in the state.
+ * each key's text escaped, each machine of a list rendered, and the one a
+ * key keeps, and a state's part written while the machine is in the state.
  */
 
 // Text of the view as it is in a template literal.
@@ -1234,6 +1392,7 @@ typedef struct Render {
   Printer* printer;
   JSMachine* machine;
   StrSet* lists;
+  StrSet* kept;
   bool in_part;
   // Inside a <select value={key}>, what it reads, as JavaScript: its
   // options are marked selected by it. In a machine whose view is
@@ -1486,6 +1645,11 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
           // In a select, each machine is told its value, to mark its option.
           str_builder_add_format(sb, "${(machine.context.%s ?? []).map(%s => %s.%s(%s)).join('')}",
             node->name, printer->actor, printer->actor, "render", render->selected != NULL ? render->selected : "");
+        } else if(shows_kept(render->lists, render->kept, node)) {
+          // The machine the key keeps renders its own, and a key that
+          // holds nothing shows nothing.
+          str_builder_add_format(sb, "${machine.context.%s?.render(%s) ?? ''}", node->name,
+            render->selected != NULL ? render->selected : "");
         } else {
           str_builder_add_format(sb, "${%s(%s)}", printer->escape,
             binding_value(printer, "machine.context", node->name, node->path, node->negate));
@@ -1515,12 +1679,15 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
 
 static void print_render(Printer* printer, JSMachine* machine) {
   StrSet lists;
+  StrSet kept;
   str_set_init(&lists, printer->arena);
-  collect_lists(printer, machine->states, &lists);
+  str_set_init(&kept, printer->arena);
+  collect_lists(printer, machine->states, &lists, &kept);
   Render render = {
     .printer = printer,
     .machine = machine,
     .lists = &lists,
+    .kept = &kept,
   };
   if(machine->view->option_param) {
     render.selected = "selected";
@@ -1574,19 +1741,23 @@ void printer_print_view_setup(Printer* printer, JSMachine* machine) {
   }
   JSBuilder* jsb = printer->jsb;
   StrSet lists;
+  StrSet kept;
   str_set_init(&lists, printer->arena);
-  collect_lists(printer, machine->states, &lists);
+  str_set_init(&kept, printer->arena);
+  collect_lists(printer, machine->states, &lists, &kept);
   Walk walk = {
     .printer = printer,
     .machine = machine,
     .view = view,
     .assigned = &machine->interface->key_set,
     .lists = &lists,
+    .kept = &kept,
   };
   ViewNode* nodes = machine->node->view;
 
-  // A view whose top level has a key's text, a list or a part has top-level
-  // nodes that come and go, so they are read when asked for (home#20).
+  // A view whose top level has a key's text, a list, a kept machine or a
+  // part has top-level nodes that come and go, so they are read when asked
+  // for (home#20).
   view->live_nodes = false;
   for(ViewNode* node = nodes; node != NULL; node = node->next) {
     if(node->type == VIEW_VALUE || node->type == VIEW_PART) {
@@ -1597,10 +1768,11 @@ void printer_print_view_setup(Printer* printer, JSMachine* machine) {
     print_adopt_setup(&walk, nodes);
   } else if(view->live_nodes) {
     // From its first node to its last, which are fixed once the view is
-    // made: a key's text node replaces its marker, and a list's machines
-    // and a part go before theirs, so the last is fixed; but a view that
-    // starts with a list or a part starts with a <!> to mark the start.
-    bool anchor = nodes->type == VIEW_PART || (nodes->type == VIEW_VALUE && shows_list(&lists, nodes));
+    // made: a key's text node replaces its marker, and a list's machines,
+    // a kept machine and a part go before theirs, so the last is fixed; but
+    // a view that starts with one of those starts with a <!> to mark the
+    // start.
+    bool anchor = nodes->type == VIEW_PART || (nodes->type == VIEW_VALUE && shows_machines(&lists, &kept, nodes));
     js_builder_line(jsb, "%s ?\?= %s(%s);", view->template_var, printer->template,
       anchored_markup_string(printer, nodes, anchor));
     js_builder_line(jsb, "const %s = %s.cloneNode(true);", printer->dom, view->template_var);
@@ -1630,10 +1802,10 @@ void printer_print_view_setup(Printer* printer, JSMachine* machine) {
   js_builder_blank(jsb);
 }
 
-// A list inside a <select value={key}> has changed its options, so the
-// select's value is set again: the option it names may be new, or gone.
-static void print_select_again(Printer* printer, JSView* view, const char* key) {
-  ViewNode* end = view->lists != NULL ? str_map_get(view->lists, key) : NULL;
+// A list (or a kept machine) inside a <select value={key}> has changed its
+// options, so the select's value is set again: the option it names may be
+// new, or gone.
+static void print_select_again(Printer* printer, ViewNode* end) {
   if(end == NULL || end->select == NULL) {
     return;
   }
@@ -1665,9 +1837,29 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
       js_builder_close(jsb, "}");
     }
   }
-  print_select_again(printer, view, key);
+  print_select_again(printer, end);
   if(guarded) {
     js_builder_close(jsb, "}");
+  }
+  ViewNode* kept = view->kept != NULL ? str_map_get(view->kept, key) : NULL;
+  if(kept != NULL) {
+    // The machine the key keeps is shown in place of the one that was,
+    // which may be the same one, or nothing. In a part that isn't made
+    // yet, it is put in when it is.
+    if(kept->in_part) {
+      js_builder_open(jsb, "if(%s) {", kept->var);
+    }
+    js_builder_open(jsb, "for(const node of %s?.%s ?? []) {", kept->text, printer->nodes);
+    js_builder_line(jsb, "node.remove();");
+    js_builder_close(jsb, "}");
+    js_builder_line(jsb, "%s = machine.context.%s;", kept->text, key);
+    js_builder_open(jsb, "if(%s) {", kept->text);
+    js_builder_line(jsb, "%s.before(...%s.%s);", kept->var, kept->text, printer->nodes);
+    js_builder_close(jsb, "}");
+    print_select_again(printer, kept);
+    if(kept->in_part) {
+      js_builder_close(jsb, "}");
+    }
   }
   // The bindings of a part are checked for, as the part may not be made
   // yet: once for each node that has them.

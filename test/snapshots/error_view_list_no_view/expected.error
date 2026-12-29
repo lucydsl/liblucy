@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_view_list_no_view/input.lucy[0m:13:8
+
+ [1m[31m𝒙[0m[31m The view shows the list [tasks], but machine [task], which is appended to it, has no view to show. Give task a view { }, or show something of the list through a path, as {tasks.length}.
+
+[0m[1m[37m    11[0m │ 
+[1m[37m    12[0m │   view {
+[1m[37m    13[0m │     <ul>{tasks}</ul>
+                [1m[31m˄[0m
+[1m[37m    14[0m │   }
+[1m[37m    15[0m │ }
+
+
+Compilation failed!

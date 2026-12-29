@@ -1,0 +1,37 @@
+// {link} shows the view of the machine kept in link, as {key} does for a
+// list (home#26). Assigning another machine to the key shows its view
+// where the old one was, stop(link) takes it out, and a key holding
+// nothing shows nothing. The child's own events go to the child.
+machine runner {
+  input label
+
+  initial state running {
+    finish => finished
+  }
+
+  state finished {}
+
+  view {
+    <p class="runner">{label} <button on:click={finish}>Finish</button></p>
+  }
+}
+
+machine console {
+  initial state idle {
+    run => assign(link, spawn(runner) { label = event.data }) => running
+  }
+
+  state running {
+    run => assign(link, spawn(runner) { label = event.data })
+    exit => stop(link) => idle
+    forget => assign(link, null) => idle
+  }
+
+  view {
+    <section>
+      <h2>Console</h2>
+      {link}
+      <footer>end</footer>
+    </section>
+  }
+}
