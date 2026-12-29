@@ -115,6 +115,10 @@ jobs:
     - name: Install colordiff
       if: steps.npm.outputs.published != 'true'
       run: sudo apt-get install colordiff
+    # TypeScript, for the declarations' type test in make test.
+    - name: npm ci
+      if: steps.npm.outputs.published != 'true'
+      run: npm ci
     - name: Build and test
       if: steps.npm.outputs.published != 'true'
       run: |
