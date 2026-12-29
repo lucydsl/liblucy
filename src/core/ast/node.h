@@ -50,6 +50,7 @@ typedef enum ExpressionType {
   EXPRESSION_LITERAL,    // LiteralExpression
   EXPRESSION_NOT,        // NotExpression
   EXPRESSION_CLEAR,      // ClearExpression
+  EXPRESSION_IS,         // IsExpression
 } ExpressionType;
 
 // LiteralExpression.kind.
@@ -98,6 +99,8 @@ typedef struct PathStep {
   struct PathStep* next;
 } PathStep;
 
+struct IsExpression;
+
 // A piece of a mixed attribute, class="cell cell--{status}": text, as its
 // characters (character references decoded), or a key or a path from one,
 // shown as text is.
@@ -123,6 +126,10 @@ typedef struct ViewAttribute {
   struct PathStep* path;
   // name={!key}: the key's value negated.
   bool negate;
+  // name={is(state)} or name={is(key, state)}: whether the machine, or
+  // the one kept in key, is in the state; key is then NULL. negate says
+  // !is(...).
+  struct IsExpression* is;
   // A quoted value with bindings in it, name="text {key}", as its pieces,
   // in order; value is then NULL. NULL for any other attribute.
   AttributePart* parts;
@@ -148,6 +155,9 @@ typedef struct ViewNode {
   struct PathStep* path;
   // {!key}: the key's value negated.
   bool negate;
+  // {is(state)} or {is(key, state)}, shown as true or false; name is then
+  // NULL. negate says {!is(...)}.
+  struct IsExpression* is;
   // The text of a text node. For a key shown in a state's part, the
   // printer keeps the name of its text node's variable here, and for a
   // machine kept in a key, the name of the variable holding the machine
@@ -423,11 +433,28 @@ typedef struct LiteralExpression {
 } LiteralExpression;
 
 // !ref, in a guard: the value of a path negated. ref is a
-// MemberExpression; guard(!done) is guard(!context.done).
+// MemberExpression, guard(!done) being guard(!context.done), or an
+// IsExpression, guard(!is(running)).
 typedef struct NotExpression {
   Expression expression;
   Expression* ref;
 } NotExpression;
+
+// is(state) or is(key, state): whether the machine is in a state, or the
+// machine kept in key (one that assign(key, spawn(...)) fills) is. A
+// nested state is its dotted path from the top, live.compiling, and a
+// state is in it while in any of its children. In a guard, and in a
+// view's binding; !is(...) is a NotExpression around it in a guard.
+typedef struct IsExpression {
+  Expression expression;
+  // The key, or NULL for the machine's own state.
+  const char* key;
+  // The state's path, as written: running, live.compiling.
+  const char* state;
+  // Where the key and the state are in the source, for errors.
+  size_t key_start;
+  size_t state_start;
+} IsExpression;
 
 typedef struct AssignmentNode {
   Node node;
@@ -468,6 +495,7 @@ InvokeExpression* expression_create_invoke(Arena*);
 MemberExpression* expression_create_member(Arena*);
 LiteralExpression* expression_create_literal(Arena*, LiteralKind);
 NotExpression* expression_create_not(Arena*);
+IsExpression* expression_create_is(Arena*);
 LocalNode* node_create_local(Arena*);
 
 TransitionAction* node_create_transition_action(Arena*);

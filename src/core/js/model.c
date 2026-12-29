@@ -834,5 +834,6 @@ void printer_build_model(Printer* printer) {
   for(JSMachine* machine = printer->machines; machine != NULL; machine = machine->next) {
     printer_check_events(printer, machine);
     printer_check_interfaces(printer, machine);
+    printer_check_is(printer, machine);
   }
 }

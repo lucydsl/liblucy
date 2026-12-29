@@ -1,0 +1,10 @@
+machine runner {
+  initial state on {}
+}
+
+machine m {
+  initial state on {
+    @entry => assign(link, spawn(runner))
+    check => guard(is(context.link, on)) => on
+  }
+}

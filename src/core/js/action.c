@@ -821,19 +821,20 @@ static Expression* guard_ref(Printer* printer, TransitionGuard* guard, bool warn
   return guard->expression != NULL ? guard->expression->ref : NULL;
 }
 
-// The path a guard reads, or NULL for one that calls a function.
-static MemberExpression* guard_path(Printer* printer, TransitionGuard* guard) {
+// What a guard tests without calling a function: a path, or is(...), with
+// any ! taken off. NULL for one that calls a function.
+static Expression* guard_value(Printer* printer, TransitionGuard* guard) {
   Expression* ref = guard_ref(printer, guard, false);
   if(ref != NULL && ref->type == EXPRESSION_NOT) {
     ref = ((NotExpression*)ref)->ref;
   }
-  return ref != NULL && ref->type == EXPRESSION_MEMBER ? (MemberExpression*)ref : NULL;
+  return ref != NULL && (ref->type == EXPRESSION_MEMBER || ref->type == EXPRESSION_IS) ? ref : NULL;
 }
 
 bool printer_guards_take_event(Printer* printer, TransitionGuard* guard) {
   for(; guard != NULL; guard = guard->next) {
-    MemberExpression* path = guard_path(printer, guard);
-    if(path == NULL || value_takes_event((Expression*)path)) {
+    Expression* value = guard_value(printer, guard);
+    if(value == NULL || (value->type == EXPRESSION_MEMBER && value_takes_event(value))) {
       return true;
     }
   }
@@ -842,7 +843,7 @@ bool printer_guards_take_event(Printer* printer, TransitionGuard* guard) {
 
 bool printer_guards_call_out(Printer* printer, TransitionGuard* guard) {
   for(; guard != NULL; guard = guard->next) {
-    if(guard_path(printer, guard) == NULL) {
+    if(guard_value(printer, guard) == NULL) {
       return true;
     }
   }
@@ -853,9 +854,21 @@ void printer_add_guards(Printer* printer, TransitionGuard* guard) {
   JSBuilder* jsb = printer->jsb;
   for(; guard != NULL; guard = guard->next) {
     Expression* ref = guard_ref(printer, guard, true);
-    if(ref != NULL && ref->type == EXPRESSION_NOT) {
-      js_builder_add_str(jsb, "!");
+    bool negate = ref != NULL && ref->type == EXPRESSION_NOT;
+    if(negate) {
       ref = ((NotExpression*)ref)->ref;
+    }
+    if(ref != NULL && ref->type == EXPRESSION_IS) {
+      IsExpression* is = (IsExpression*)ref;
+      // A test with || in it is in parentheses already.
+      js_builder_add_str(jsb, printer_is_test(printer, printer->machine, is, printer_is_state(printer, is, "machine.context"), negate));
+      if(guard->next != NULL) {
+        js_builder_add_str(jsb, " && ");
+      }
+      continue;
+    }
+    if(negate) {
+      js_builder_add_str(jsb, "!");
     }
     if(ref == NULL) {
       js_builder_add_str(jsb, "true");

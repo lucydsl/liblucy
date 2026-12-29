@@ -24,8 +24,12 @@ function clearRegion(start) {
 }
 
 // An attribute bound to a key: there for true and other values, as
-// written, and gone for false, null and undefined.
+// written, and gone for false, null and undefined. aria- and data-
+// attributes are strings, so true and false are written as words.
 function attr(element, name, value) {
+  if(typeof value === 'boolean' && /^(aria|data)-/.test(name)) {
+    value = String(value);
+  }
   if(value == null || value === false) {
     element.removeAttribute(name);
   } else {

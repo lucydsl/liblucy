@@ -105,14 +105,15 @@ static const ViewAttribute* content_value(const ViewNode* node) {
 // Whether a value of the view shows a list of machines: a key that
 // append adds to, as it is.
 static bool shows_list(StrSet* lists, const ViewNode* node) {
-  return node->path == NULL && !node->negate && str_set_contains(lists, node->name);
+  return node->is == NULL && node->path == NULL && !node->negate && str_set_contains(lists, node->name);
 }
 
 // Whether a value of the view shows the machine kept in a key: a key that
 // assign spawns into, as it is. One that append adds to as well is a
 // list (the compiler warns about it).
 static bool shows_kept(StrSet* lists, StrSet* kept, const ViewNode* node) {
-  return node->path == NULL && !node->negate && str_set_contains(kept, node->name) && !str_set_contains(lists, node->name);
+  return node->is == NULL && node->path == NULL && !node->negate && str_set_contains(kept, node->name) &&
+         !str_set_contains(lists, node->name);
 }
 
 // Whether a value of the view shows machines' views: a list's, or the one
@@ -145,9 +146,9 @@ static const char* binding_text(Printer* printer, const char* context, const cha
 }
 
 // Whether an attribute shows keys: bound to one, name={key}, or mixed,
-// name="text {key}".
+// name="text {key}", or a state, name={is(state)}.
 static bool is_bound(const ViewAttribute* attribute) {
-  return attribute->key != NULL || attribute->parts != NULL;
+  return attribute->key != NULL || attribute->parts != NULL || attribute->is != NULL;
 }
 
 // Text in a JavaScript template literal.
@@ -209,9 +210,12 @@ static void find_bound_attributes(Printer* printer, ViewNode* node) {
       }
       // On a server every bound attribute is written with the helper, but
       // a textarea's value, which is its text. A select's marks its options.
-      if(attribute->key != NULL && (printer->ssr || !is_property(attribute->name)) &&
+      if((attribute->key != NULL || attribute->is != NULL) && (printer->ssr || !is_property(attribute->name)) &&
          !(printer->ssr && attribute == content_value(node) && strcmp(node->name, "textarea") == 0)) {
         printer->needs_attr = true;
+        if(strncmp(attribute->name, "aria-", 5) == 0 || strncmp(attribute->name, "data-", 5) == 0) {
+          printer->needs_attr_words = true;
+        }
       }
     }
     find_bound_attributes(printer, node->child);
@@ -452,9 +456,19 @@ static void print_ssr_helpers(Printer* printer) {
   }
   if(printer->needs_attr) {
     js_builder_line(jsb, "// An attribute bound to a key: there for true and other values, as");
-    js_builder_line(jsb, "// written, and left out for false, null and undefined.");
+    if(printer->needs_attr_words) {
+      js_builder_line(jsb, "// written, and left out for false, null and undefined. aria- and data-");
+      js_builder_line(jsb, "// attributes are strings, so true and false are written as words.");
+    } else {
+      js_builder_line(jsb, "// written, and left out for false, null and undefined.");
+    }
     js_builder_open(jsb, "function %s(name%s, value%s) {", printer->attr,
       printer->ts ? ": string" : "", printer->ts ? ": unknown" : "");
+    if(printer->needs_attr_words) {
+      js_builder_open(jsb, "if(typeof value === 'boolean' && /^(aria|data)-/.test(name)) {");
+      js_builder_line(jsb, "value = String(value);");
+      js_builder_close(jsb, "}");
+    }
     js_builder_open(jsb, "if(value == null || value === false) {");
     js_builder_line(jsb, "return '';");
     js_builder_close(jsb, "}");
@@ -518,9 +532,19 @@ void printer_print_view_helper(Printer* printer) {
   }
   if(printer->needs_attr) {
     js_builder_line(jsb, "// An attribute bound to a key: there for true and other values, as");
-    js_builder_line(jsb, "// written, and gone for false, null and undefined.");
+    if(printer->needs_attr_words) {
+      js_builder_line(jsb, "// written, and gone for false, null and undefined. aria- and data-");
+      js_builder_line(jsb, "// attributes are strings, so true and false are written as words.");
+    } else {
+      js_builder_line(jsb, "// written, and gone for false, null and undefined.");
+    }
     js_builder_open(jsb, "function %s(element%s, name%s, value%s) {", printer->attr,
       printer->ts ? ": Element" : "", printer->ts ? ": string" : "", printer->ts ? ": unknown" : "");
+    if(printer->needs_attr_words) {
+      js_builder_open(jsb, "if(typeof value === 'boolean' && /^(aria|data)-/.test(name)) {");
+      js_builder_line(jsb, "value = String(value);");
+      js_builder_close(jsb, "}");
+    }
     js_builder_open(jsb, "if(value == null || value === false) {");
     js_builder_line(jsb, "element.removeAttribute(name);");
     js_builder_close(jsb, "} else {");
@@ -699,6 +723,9 @@ static const char* node_var_base(Walk* walk, ViewNode* node) {
     case VIEW_ELEMENT:
       return tag_name(printer, node->name);
     case VIEW_VALUE:
+      if(node->is != NULL) {
+        return "isMarker";
+      }
       return printer_concat(printer, node->name, shows_machines(walk->lists, walk->kept, node) ? "End" : "Marker");
     case VIEW_PART:
       return printer_concat(printer, node->name, "Slot");
@@ -799,11 +826,39 @@ static const char* add_text(Walk* walk, ViewNode* node) {
   return text;
 }
 
+// Note that var, a text node or, with attribute, an element, shows is,
+// so that a change of the state sets it again.
+static void add_is_binding(Walk* walk, const IsExpression* is, bool negate, const char* var, const char* attribute) {
+  JSViewIs* entry = ARENA_NEW(walk->printer->arena, JSViewIs);
+  entry->is = is;
+  entry->negate = negate;
+  entry->var = var;
+  entry->attribute = attribute;
+  entry->in_part = walk->in_part;
+  JSViewIs** tail = &walk->view->is_bindings;
+  while(*tail != NULL) {
+    tail = &(*tail)->next;
+  }
+  *tail = entry;
+}
+
+// What is shows as the view is made, as JavaScript: in the factory, the
+// machine's own state is the one it starts in, so true or false; in a
+// part, made later, its state now; and a kept machine's state now.
+static const char* is_initial(Walk* walk, const IsExpression* is, bool negate) {
+  Printer* printer = walk->printer;
+  if(is->key == NULL && !walk->in_part) {
+    return printer_is_initially(walk->machine, is) != negate ? "true" : "false";
+  }
+  return printer_is_test(printer, walk->machine, is, printer_is_state(printer, is, walk->in_part ? "machine.context" : "context"), negate);
+}
+
 // Whether an element of a part has an attribute bound to a key the
-// machine assigns, so that its variable has to be the factory's.
+// machine assigns, or to is(...), so that its variable has to be the
+// factory's.
 static bool has_assigned_attribute(Walk* walk, ViewNode* node) {
   for(ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
-    if(attribute->key != NULL && str_set_contains(walk->assigned, attribute->key)) {
+    if((attribute->key != NULL && str_set_contains(walk->assigned, attribute->key)) || attribute->is != NULL) {
       return true;
     }
     for(const AttributePart* part = attribute->parts; part != NULL; part = part->next) {
@@ -862,7 +917,11 @@ static bool has_ref(const ViewNode* node) {
 // and the ones named with ref:, which entering the state puts in the refs.
 static void declare_part_texts(Walk* walk, ViewNode* node) {
   for(; node != NULL; node = node->next) {
-    if(node->type == VIEW_VALUE && shows_list(walk->lists, node)) {
+    if(node->type == VIEW_VALUE && node->is != NULL) {
+      node->text = view_name(walk->printer, walk->view, "isText");
+      add_is_binding(walk, node->is, node->negate, node->text, NULL);
+      js_builder_line(walk->printer->jsb, "let %s;", node->text);
+    } else if(node->type == VIEW_VALUE && shows_list(walk->lists, node)) {
       if(str_map_get(walk->view->lists, node->name) == NULL) {
         node->var = view_name(walk->printer, walk->view, printer_concat(walk->printer, node->name, "End"));
         js_builder_line(walk->printer->jsb, "let %s;", node->var);
@@ -926,6 +985,9 @@ static void print_wiring(Walk* walk, ViewNode* node) {
             }
             js_builder_line(jsb, "%s(%s, %s);", printer->html, node->var,
               binding_value(printer, context_of(walk), attribute->key, attribute->path, false));
+          } else if(attribute->is != NULL) {
+            add_is_binding(walk, attribute->is, attribute->negate, node->var, attribute->name);
+            print_set(printer, node->var, attribute->name, is_initial(walk, attribute->is, attribute->negate), true);
           } else if(attribute->key != NULL) {
             if(str_set_contains(walk->assigned, attribute->key)) {
               add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
@@ -951,6 +1013,22 @@ static void print_wiring(Walk* walk, ViewNode* node) {
         break;
       }
       case VIEW_VALUE: {
+        if(node->is != NULL) {
+          // true or false, as text, set again when the state changes. A
+          // part's was declared, and noted, before the function that makes
+          // the part.
+          const char* text = node->text;
+          if(!walk->in_part) {
+            text = view_name(printer, walk->view, "isText");
+            add_is_binding(walk, node->is, node->negate, text, NULL);
+          }
+          const char* initial = is_initial(walk, node->is, node->negate);
+          bool known = strcmp(initial, "true") == 0 || strcmp(initial, "false") == 0;
+          js_builder_line(jsb, known ? "%s%s = document.createTextNode('%s');" : "%s%s = document.createTextNode(String(%s));",
+            walk->in_part ? "" : "const ", text, initial);
+          js_builder_line(jsb, "%s.replaceWith(%s);", node->var, text);
+          break;
+        }
         const char* key = node->name;
         const char* shown = binding_text(printer, context_of(walk), key, node->path, node->negate);
         if(shows_list(walk->lists, node)) {
@@ -1152,7 +1230,7 @@ static bool adopt_needs_var(Walk* walk, ViewNode* node) {
     case VIEW_PART:
       return true;
     case VIEW_VALUE:
-      return shows_machines(walk->lists, walk->kept, node) || str_set_contains(walk->assigned, node->name);
+      return node->is != NULL || shows_machines(walk->lists, walk->kept, node) || str_set_contains(walk->assigned, node->name);
     case VIEW_TEXT:
       return false;
     case VIEW_ELEMENT:
@@ -1205,6 +1283,12 @@ static void print_adopt_walk(Walk* walk, const char* parent, ViewNode* children)
           child->var = view_name(printer, walk->view, printer_concat(printer, child->name, "End"));
           js_builder_line(jsb, "const %s = %s(%s);", child->var, printer->clear_region, path);
           next = printer_concat(printer, child->var, ".nextSibling");
+        } else if(needed && child->is != NULL) {
+          // The text node of true or false, then the <!--]-->.
+          child->var = view_name(printer, walk->view, "isText");
+          add_is_binding(walk, child->is, child->negate, child->var, NULL);
+          js_builder_line(jsb, "const %s = %s(%s);", child->var, printer->claim_text, path);
+          next = printer_concat(printer, child->var, ".nextSibling.nextSibling");
         } else if(needed) {
           // Its text node, then the <!--]-->.
           child->var = add_text(walk, child);
@@ -1253,6 +1337,10 @@ static void print_adopt_wiring(Walk* walk, ViewNode* node) {
           // The server rendered its HTML, which stays until the key is
           // assigned.
           add_binding(walk, attribute->key, attribute->path, false, node->var, NULL)->html = true;
+        } else if(attribute->is != NULL && node->var != NULL) {
+          // The server rendered it for the state then; it is set again when
+          // the state changes.
+          add_is_binding(walk, attribute->is, attribute->negate, node->var, attribute->name);
         } else if(attribute->key != NULL && node->var != NULL && str_set_contains(walk->assigned, attribute->key)) {
           add_binding(walk, attribute->key, attribute->path, attribute->negate, node->var, attribute->name);
         } else if(attribute->parts != NULL && node->var != NULL) {
@@ -1456,6 +1544,9 @@ static const char* option_value(Printer* printer, const ViewNode* option) {
   if(child->next != NULL) {
     return NULL;
   }
+  if(child->type == VIEW_VALUE && child->is != NULL) {
+    return NULL;
+  }
   if(child->type == VIEW_VALUE) {
     const char* value = binding_text(printer, "machine.context", child->name, child->path, child->negate);
     return printer_concat(printer, printer_concat(printer, "String(", value), ").trim()");
@@ -1488,7 +1579,7 @@ static const char* option_value(Printer* printer, const ViewNode* option) {
 // Whether an element has an attribute called name bound to a key.
 static bool binds(const ViewNode* node, const char* name) {
   for(const ViewAttribute* attribute = node->attributes; attribute != NULL; attribute = attribute->next) {
-    if(attribute->key != NULL && strcmp(attribute->name, name) == 0) {
+    if((attribute->key != NULL || attribute->is != NULL) && strcmp(attribute->name, name) == 0) {
       return true;
     }
   }
@@ -1496,6 +1587,13 @@ static bool binds(const ViewNode* node, const char* name) {
 }
 
 static void add_render(Render* render, StrBuilder* sb, ViewNode* node);
+
+// is(...) on the server, as JavaScript: the state the machine, or the one
+// kept in the key, is in as it renders.
+static const char* render_is(Render* render, const IsExpression* is, bool negate) {
+  Printer* printer = render->printer;
+  return printer_is_test(printer, render->machine, is, printer_is_state(printer, is, "machine.context"), negate);
+}
 
 // Whether the machine is in state: in it, or in one of its children.
 static void add_in_state(StrBuilder* sb, JSState* state) {
@@ -1549,6 +1647,12 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
               }
             }
             str_builder_add_char(sb, '"');
+            continue;
+          }
+          if(attribute->is != NULL) {
+            if(strcmp(attribute->name, "indeterminate") != 0) {
+              str_builder_add_format(sb, "${%s('%s', %s)}", printer->attr, attribute->name, render_is(render, attribute->is, attribute->negate));
+            }
             continue;
           }
           if(attribute->key != NULL) {
@@ -1641,7 +1745,9 @@ static void add_render(Render* render, StrBuilder* sb, ViewNode* node) {
         if(printer->hydrate) {
           str_builder_add_str(sb, "<!--[-->");
         }
-        if(shows_list(render->lists, node)) {
+        if(node->is != NULL) {
+          str_builder_add_format(sb, "${%s}", render_is(render, node->is, node->negate));
+        } else if(shows_list(render->lists, node)) {
           // In a select, each machine is told its value, to mark its option.
           str_builder_add_format(sb, "${(machine.context.%s ?? []).map(%s => %s.%s(%s)).join('')}",
             node->name, printer->actor, printer->actor, "render", render->selected != NULL ? render->selected : "");
@@ -1726,6 +1832,126 @@ static void print_refs(Printer* printer, JSView* view) {
   js_builder_add_str(jsb, " };\n");
 }
 
+// Set a binding to is again, from state, what the state is read from.
+static void print_is_set(Printer* printer, JSMachine* machine, const JSViewIs* binding, const char* state) {
+  const char* test = printer_is_test(printer, machine, binding->is, state, binding->negate);
+  if(binding->attribute != NULL) {
+    print_set(printer, binding->var, binding->attribute, test, true);
+  } else {
+    js_builder_line(printer->jsb, "%s.data = String(%s);", binding->var, test);
+  }
+}
+
+// The bindings to is(key, ...), or to the machine's own state for key
+// NULL, set again. Those of a part are checked for, as the part may not
+// be made yet: once for each node that has them.
+static void print_is_sets(Printer* printer, JSMachine* machine, const char* key, const char* state) {
+  JSBuilder* jsb = printer->jsb;
+  const char* guard = NULL;
+  for(const JSViewIs* binding = machine->view->is_bindings; binding != NULL; binding = binding->next) {
+    const char* other = binding->is->key;
+    if(key == NULL ? other != NULL : other == NULL || strcmp(key, other) != 0) {
+      continue;
+    }
+    const char* needs = binding->in_part ? binding->var : NULL;
+    if(guard != NULL && (needs == NULL || strcmp(needs, guard) != 0)) {
+      js_builder_close(jsb, "}");
+      guard = NULL;
+    }
+    if(needs != NULL && guard == NULL) {
+      js_builder_open(jsb, "if(%s) {", needs);
+      guard = needs;
+    }
+    print_is_set(printer, machine, binding, state);
+  }
+  if(guard != NULL) {
+    js_builder_close(jsb, "}");
+  }
+}
+
+static JSViewWatch* find_watch(JSView* view, const char* key) {
+  for(JSViewWatch* watch = view->watches; watch != NULL; watch = watch->next) {
+    if(strcmp(watch->key, key) == 0) {
+      return watch;
+    }
+  }
+  return NULL;
+}
+
+// The functions that set the bindings to is(...) again: showState for the
+// machine's own state, called whenever it is set, and for each kept
+// machine's, one that the machine calls when it changes (it is subscribed
+// to), and this one calls when another machine is kept in the key and
+// before it handles an event, so that its view is current by then. That
+// one compares the state with the one it last showed, as a machine can
+// change state without this one knowing.
+static void print_is_functions(Printer* printer, JSMachine* machine) {
+  JSView* view = machine->view;
+  JSBuilder* jsb = printer->jsb;
+  bool own = false;
+  JSViewWatch** tail = &view->watches;
+  for(const JSViewIs* binding = view->is_bindings; binding != NULL; binding = binding->next) {
+    const char* key = binding->is->key;
+    if(key == NULL) {
+      own = true;
+      continue;
+    }
+    if(find_watch(view, key) != NULL) {
+      continue;
+    }
+    JSViewWatch* watch = ARENA_NEW(printer->arena, JSViewWatch);
+    watch->key = key;
+    const char* name = printer_capitalize(printer, key);
+    watch->show = view_name(printer, view, printer_concat(printer, printer_concat(printer, "show", name), "State"));
+    watch->last = view_name(printer, view, printer_concat(printer, key, "State"));
+    watch->unsubscribe = view_name(printer, view, printer_concat(printer, key, "Unsubscribe"));
+    *tail = watch;
+    tail = &watch->next;
+  }
+  if(own) {
+    view->show_state = view_name(printer, view, "showState");
+    js_builder_line(jsb, "// What shows the machine's state, set again whenever it changes.");
+    js_builder_open(jsb, "function %s() {", view->show_state);
+    print_is_sets(printer, machine, NULL, "machine.state");
+    js_builder_close(jsb, "}");
+  }
+  if(view->watches == NULL) {
+    return;
+  }
+  const char* state = view_name(printer, view, "state");
+  for(JSViewWatch* watch = view->watches; watch != NULL; watch = watch->next) {
+    js_builder_line(jsb, "// What shows the state of the machine kept in %s, set again when it changes.", watch->key);
+    js_builder_line(jsb, "let %s%s = context.%s?.state;", watch->last, printer_any(printer), watch->key);
+    js_builder_line(jsb, "let %s%s = context.%s?.subscribe(%s);", watch->unsubscribe, printer_any(printer), watch->key, watch->show);
+    js_builder_open(jsb, "function %s() {", watch->show);
+    js_builder_line(jsb, "const %s = machine.context.%s?.state;", state, watch->key);
+    js_builder_open(jsb, "if(%s === %s) {", state, watch->last);
+    js_builder_line(jsb, "return;");
+    js_builder_close(jsb, "}");
+    js_builder_line(jsb, "%s = %s;", watch->last, state);
+    print_is_sets(printer, machine, watch->key, state);
+    js_builder_close(jsb, "}");
+  }
+}
+
+void printer_print_view_state(Printer* printer) {
+  JSView* view = printer->machine != NULL ? printer->machine->view : NULL;
+  if(view == NULL || printer->ssr || view->show_state == NULL) {
+    return;
+  }
+  js_builder_line(printer->jsb, "%s();", view->show_state);
+}
+
+void printer_print_view_sync(Printer* printer) {
+  JSView* view = printer->machine != NULL ? printer->machine->view : NULL;
+  if(view == NULL || printer->ssr) {
+    return;
+  }
+  for(JSViewWatch* watch = view->watches; watch != NULL; watch = watch->next) {
+    js_builder_line(printer->jsb, "%s();", watch->show);
+  }
+}
+
 void printer_print_view_setup(Printer* printer, JSMachine* machine) {
   JSView* view = machine->view;
   if(view == NULL) {
@@ -1798,6 +2024,7 @@ void printer_print_view_setup(Printer* printer, JSMachine* machine) {
   }
 
   print_part_makers(&walk, machine->states);
+  print_is_functions(printer, machine);
   print_refs(printer, view);
   js_builder_blank(jsb);
 }
@@ -1860,6 +2087,14 @@ void printer_print_view_assign(Printer* printer, const char* key, size_t appends
     if(kept->in_part) {
       js_builder_close(jsb, "}");
     }
+  }
+  JSViewWatch* watch = view->watches != NULL ? find_watch(view, key) : NULL;
+  if(watch != NULL) {
+    // What shows the state of the machine the key keeps follows the one it
+    // keeps now, which may be another, or nothing.
+    js_builder_line(jsb, "%s?.();", watch->unsubscribe);
+    js_builder_line(jsb, "%s = machine.context.%s?.subscribe(%s);", watch->unsubscribe, key, watch->show);
+    js_builder_line(jsb, "%s();", watch->show);
   }
   // The bindings of a part are checked for, as the part may not be made
   // yet: once for each node that has them.

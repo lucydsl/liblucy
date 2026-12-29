@@ -1,0 +1,5 @@
+machine m {
+  initial state on {
+    check => guard(is(self, on)) => on
+  }
+}

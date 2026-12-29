@@ -1,0 +1,25 @@
+[1m[37mtest/snapshots/error_is_unknown_state/input.lucy[0m:3:19
+
+ [1m[31m𝒙[0m[31m Unknown state [runing], which is(runing) tests.
+
+[0m[1m[37m    1[0m │ machine m {
+[1m[37m    2[0m │   initial state idle {
+[1m[37m    3[0m │     go => guard(is(runing)) => running
+                          [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │   state running {}
+
+
+[1m[37mtest/snapshots/error_is_unknown_state/input.lucy[0m:13:18
+
+ [1m[31m𝒙[0m[31m Unknown state [compiling], which is(compiling) tests. A nested state is named by its path from the top: is(live.compiling).
+
+[0m[1m[37m    11[0m │ 
+[1m[37m    12[0m │   view {
+[1m[37m    13[0m │     <p hidden={is(compiling)}>Compiling</p>
+                          [1m[31m˄[0m
+[1m[37m    14[0m │   }
+[1m[37m    15[0m │ }
+
+
+Compilation failed!

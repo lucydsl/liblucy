@@ -81,7 +81,8 @@ machine session {
 ```
 
 - A guard takes a function (from `use`, a `:symbol` or a named guard), or a key or a path, whose value is tested: `guard(done)` is `guard(context.done)` when no function is called `done`.
-- `!` is the one operator, on a key or a path in a guard or a view's binding: `guard(!done)`, `guard(!event.data.ok)`, `hidden={!running}`. It doesn't go on a function: name the opposite in the host instead.
+- `is(state)` tests the machine's state, and `is(key, state)` the state of the machine kept in a key (see [States in guards and views](#states-in-guards-and-views)): `guard(is(tabs, js))`.
+- `!` is the one operator, on a key, a path or `is` in a guard or a view's binding: `guard(!done)`, `guard(!event.data.ok)`, `hidden={!running}`, `hidden={!is(tabs, js)}`. It doesn't go on a function: name the opposite in the host instead.
 - Nothing else computes: arithmetic, comparisons, `&&` and `||`, `?:` and `??`, template strings and calls with arguments are errors that say so. Name a function in the host that does it, and use it by name. Guards in a row must all pass, so `=> guard(a) => guard(b)` is the `&&` of two guards.
 
 ## Inputs
@@ -154,7 +155,7 @@ machine console {
 }
 ```
 
-- A key that holds nothing is only set to `null`. A view that shows the machine, `{link}`, takes its view out (see [Views](#views)), and whatever shows the key through a path (`{link.state}`) is set again, as after an assign.
+- A key that holds nothing is only set to `null`, and `is(link, ...)` is then false. A view that shows the machine, `{link}`, takes its view out (see [Views](#views)), and whatever shows the key through a path (`{link.state}`) is set again, as after an assign.
 - The key must be one the machine spawns into. `stop` of a list (use `remove` or `clear`), of a key nothing spawns into, of `context.link` (write `stop(link)`), and of `self`, `parent` or a path are errors.
 - `stop` is a keyword only where it is called, `stop(...)`, so a state called `stop` can still be a target, and an event can be called `stop`.
 
@@ -217,10 +218,10 @@ const greeter = createGreeter({ context: { name: 'Ada' } }).start();
 document.body.append(greeter.dom);
 ```
 
-- `{key}` shows a key of the context as text. `attr={key}` binds an attribute to one: `value`, `checked`, `selected` and `indeterminate` are set as properties, and any other is there for `true` and other values, as written, and gone for `false`, `null` and `undefined`.
+- `{key}` shows a key of the context as text. `attr={key}` binds an attribute to one: `value`, `checked`, `selected` and `indeterminate` are set as properties, and any other is there for `true` and other values, as written, and gone for `false`, `null` and `undefined`. `aria-` and `data-` attributes are strings, so they write `true` and `false` as words (`aria-selected="false"`), as React does; `null` and `undefined` still remove them. (Earlier versions wrote `data-open={true}` as `data-open=""`.)
 - A `<textarea>` and a `<select>` have no attribute for their value, so `value={key}` on them is the property only: a textarea's is its text and a select's is the option chosen. A select's is set once its options are in it, and again whenever a list of machines inside it changes, as the option may be new. On the server, a textarea's value is rendered as its text, and the option of a select whose value (or else text) it is gets `selected`; a list of machines in the select passes the value to each one's `render()`, so a machine whose view is an option marks its own. A value written in the markup, `<textarea value="Notes">`, is the textarea's text. A textarea's text can't show a key, `<textarea>{text}</textarea>` (its text is raw, so the markers would show): bind its value instead.
 - An attribute's quoted text can have bindings in it, a mixed attribute: `class="cell cell--{status} {focus}"`, `href="/u/{user.id}?tab={tab}"`. Each is a key, a path from one, or a literal (folded into the text when compiled, so `{'{'}` writes a brace), shown as text is: nothing for `null` and `undefined`, and anything else as its string. A flag is a key that holds its modifier or `null` (`assign(focus, 'cell--focused')`, `assign(focus, null)`). The attribute is always there, with its text as written; when a key in it is assigned, the whole attribute is set again (once after a run of assigns, whichever of its keys the run assigns). `value` is set as the property; `checked`, `selected`, `indeterminate`, `on:` events and the `value` of a `<textarea>` or `<select>` can't be mixed, and nor can `!`, which would show as `true` or `false`. In the text, `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;` and numeric references are decoded, an `&` that starts none is itself, and another named reference is an error.
-- A binding can also be a path from a key, `{user.name}` or `title={user.name}`, which changes when the key is assigned (and, for a list, when `append` or `remove` changes it: `{todos.length}`); a key or a path negated, `hidden={!running}`; or a literal, `{'text'}` or `hidden={true}`, which never changes, so it is part of the markup: text, an attribute as written, a bare attribute for `true`, and none for `false` or `null`. Nothing else: a binding never computes.
+- A binding can also be a path from a key, `{user.name}` or `title={user.name}`, which changes when the key is assigned (and, for a list, when `append` or `remove` changes it: `{todos.length}`); a key or a path negated, `hidden={!running}`; a state, `aria-selected={is(js)}` or `hidden={!is(tabs, lucy)}` (see [below](#states-in-guards-and-views)); or a literal, `{'text'}` or `hidden={true}`, which never changes, so it is part of the markup: text, an attribute as written, a bare attribute for `true` (`"true"` for an `aria-` or `data-` one), and none for `false` or `null` (`"false"` for `aria-` and `data-`). Nothing else: a binding never computes.
 - `on:event={name}` sends the machine the Lucy event `name`, with the DOM event as its data, on any DOM event. Calling `preventDefault` is up to an action.
 - Attribute names with a colon are Lucy's when they start with `on:`, `set:` or `ref:`, so a plain name is always HTML's. Any other prefix is HTML's too, as SVG's `xlink:href` is. `set:` with any name but `html` is an error.
 - `set:html={key}` makes a key's value the element's content, as HTML: `<pre set:html={highlighted}></pre>`. It isn't escaped, by design: the host says the HTML is safe, so never put text from users in it unescaped. It takes a key or a path, as other bindings do, but no literal (write markup in the view itself), no `!`, and it can't be in a mixed attribute. The element is empty in the view, and can't be a void element, a `<textarea>` or a `<select>`. A string is the HTML; in the browser a DOM node (an SVG drawn by a layout function, say) is put in as it is; `null` and `undefined` show nothing. When the key is assigned, the content is set again as a whole. On the server the value has to be a string, and anything else makes `render()` throw a `TypeError` that names the binding.
@@ -231,6 +232,47 @@ document.body.append(greeter.dom);
 - `view(name) { }` in a state is a part of the view, put where the machine's view has `{part(name)}` while the machine is in the state (or one of its children), and taken out when it leaves. A part is made the first time and kept. It can show a list of machines, or a kept one, like the view: what's appended or spawned while the part isn't made goes in when it is, and while its state isn't active the part keeps what's added. A list, or a kept machine, shows in one place only, as a machine's nodes can't be in two; a second place is a warning, and shows nothing.
 - The markup is parsed into a `<template>` once per module, and each machine clones it. The compiler knows every place a key is assigned, so the text or attribute that shows it is set right after the assign. `machine.dom` is the view, a fragment to attach, and `machine.nodes` its top-level nodes, which stay when attaching empties the fragment. Where the top level has a key's text, a list, a kept machine or a part, `nodes` is read when asked for, from the view's first node to its last, so it has what the list, the kept machine and the part hold now (a view that starts with a list, a kept machine or a part starts with an empty comment, to mark where it starts). A view needn't have one root element. Whitespace follows JSX's rule: text that is only whitespace with a line break goes, and lines are trimmed and joined with a space.
 - A view is only in the top-level machines of a file, which have names. A machine without a view has no view code.
+
+### States in guards and views
+
+`is(state)` is true while the machine is in a state, and `is(key, state)` while the machine kept in a key is. It goes where a guard's test or a binding goes:
+
+```lucy
+machine tabs {
+  initial state lucy {
+    pick => js
+  }
+  state js {
+    pick => lucy
+  }
+
+  view {
+    <button aria-selected={is(lucy)} on:click={pick}>Lucy</button>
+    <button aria-selected={is(js)} on:click={pick}>JS</button>
+  }
+}
+
+machine playground {
+  initial state idle {
+    @entry => assign(sourceTabs, spawn(tabs))
+    run => guard(is(sourceTabs, js)) => running
+  }
+  state running {}
+
+  view {
+    {sourceTabs}
+    <pre hidden={!is(sourceTabs, lucy)}>...</pre>
+    <pre hidden={!is(sourceTabs, js)}>...</pre>
+  }
+}
+```
+
+- It names a state and computes nothing: `!` goes before it, `!is(js)`, and nothing else goes with it. A nested state is its dotted path from the top, `is(live.compiling)`, and `is` of a state is true in any of its children: `is(live)` in `live.compiling`.
+- The key keeps one machine: some `assign(key, spawn(...))` spawns into it. A key that `append` fills is an error (a list has no one state), as is a key nothing spawns into, `is(context.tabs, ...)` (write `is(tabs, ...)`), and `self`, `parent` or a path. A key that holds nothing makes it false.
+- The state must exist: for the machine's own states and for a machine of the same file kept in the key, an unknown name is a compile error (with several machines spawned into the key, the state has to be one of theirs). A machine from elsewhere (imported, or a `:symbol`'s) isn't checked; its `state` is read as it is.
+- A binding with `is` is set again when the state changes: the machine's own, right when it is set (before the new state's `@entry` actions run, for a state without children); and a kept machine's when it notifies its subscribers, when the key is assigned or stopped (it then follows the machine the key holds now), and before the machine handles each event, so that its view is current by then. A kept machine that sends its parent an event from a state's `@entry` finds the parent's panels already showing that state when the parent's action runs. (The state of a state with children is set after its `@entry`, once its child is entered, so `is` of it is still false during that `@entry`.)
+- On the server `render()` reads the machine's state and the kept machine's as it renders, so the HTML is what the browser shows. With hydration the browser's machine sets nothing as it takes over, and sets the bindings again when the states change.
+- Not in a mixed attribute: in quoted text a boolean would be the word, so `class="tab {is(js)}"` is an error. Style what the attribute already says (`[aria-selected=true]`), or keep a flag in a key. Not in `set:html` either.
 
 ### Targets
 

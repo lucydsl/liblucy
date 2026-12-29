@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_is_mixed/input.lucy[0m:5:24
+
+ [1m[31m𝒙[0m[31m is(...) is true or false, which an attribute's text would show as the word. Style what an attribute already says, as in aria-selected={is(js)} with [aria-selected=true] in the CSS, or keep a flag in a key.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <button class="tab {is(js)}">JS</button>
+                               [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

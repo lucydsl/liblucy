@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_is_list/input.lucy[0m:8:22
+
+ [1m[31m𝒙[0m[31m [items] holds a list of machines, which has no one state: is takes a key that holds one machine, as assign(key, spawn(...)) keeps it.
+
+[0m[1m[37m    6[0m │   initial state on {
+[1m[37m    7[0m │     add => append(items, spawn(item)) => on
+[1m[37m    8[0m │     check => guard(is(items, on)) => on
+                             [1m[31m˄[0m
+[1m[37m    9[0m │   }
+[1m[37m    10[0m│ }
+
+
+Compilation failed!

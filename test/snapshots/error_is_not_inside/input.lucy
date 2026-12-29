@@ -1,0 +1,7 @@
+machine m {
+  initial state on {}
+
+  view {
+    <p hidden={is(!on)}>on</p>
+  }
+}

@@ -1,0 +1,25 @@
+machine tabs {
+  initial state lucy {}
+  state js {}
+
+  view {
+    <button>Tab</button>
+  }
+}
+
+machine other {
+  initial state on {}
+}
+
+machine page {
+  initial state idle {
+    @entry => assign(source, spawn(tabs))
+    two => assign(either, spawn(tabs)) => assign(either, spawn(other))
+  }
+
+  view {
+    {source}
+    <pre hidden={!is(source, javascript)}>js</pre>
+    <pre hidden={!is(either, off)}>off</pre>
+  }
+}

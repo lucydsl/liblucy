@@ -1,0 +1,10 @@
+machine item {
+  initial state on {}
+}
+
+machine list {
+  initial state on {
+    add => append(items, spawn(item)) => on
+    check => guard(is(items, on)) => on
+  }
+}

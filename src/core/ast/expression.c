@@ -69,3 +69,7 @@ LiteralExpression* expression_create_literal(Arena* arena, LiteralKind kind) {
 NotExpression* expression_create_not(Arena* arena) {
   return (NotExpression*)create_expression(arena, EXPRESSION_NOT, sizeof(NotExpression));
 }
+
+IsExpression* expression_create_is(Arena* arena) {
+  return (IsExpression*)create_expression(arena, EXPRESSION_IS, sizeof(IsExpression));
+}

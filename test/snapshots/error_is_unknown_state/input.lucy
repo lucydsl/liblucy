@@ -1,0 +1,15 @@
+machine m {
+  initial state idle {
+    go => guard(is(runing)) => running
+  }
+  state running {}
+  state live {
+    machine inner {
+      initial state compiling {}
+    }
+  }
+
+  view {
+    <p hidden={is(compiling)}>Compiling</p>
+  }
+}

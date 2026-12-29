@@ -1,0 +1,7 @@
+machine m {
+  initial state js {}
+
+  view {
+    <button class="tab {is(js)}">JS</button>
+  }
+}
