@@ -1,0 +1,36 @@
+// A view's button sends to every machine in a list: the notebook's Run
+// all. The send is the same on every target, and the cells' views follow
+// what each of them does with it.
+machine cell {
+  input source
+  input status = 'idle'
+
+  event run
+  event clear
+
+  initial state idle {
+    run => assign(status, 'running') => running
+  }
+
+  state running {
+    clear => assign(status, 'idle') => idle
+  }
+
+  view {
+    <li class="cell"><code>{source}</code> <span class="status">{status}</span></li>
+  }
+}
+
+machine notebook {
+  initial state ready {
+    add => append(cells, spawn(cell) { source = event.data })
+    runAll => send(cells, run)
+    clearAll => send(cells, clear)
+  }
+
+  view {
+    <button on:click={runAll}>Run all</button>
+    <button on:click={clearAll}>Clear</button>
+    <ol>{cells}</ol>
+  }
+}

@@ -4,7 +4,7 @@ test/unit/event-warnings/input.lucy:18:16: send(child, nope) in state [idle] sen
 test/unit/event-warnings/input.lucy:18:16: assign(last) in state [idle] stores the data of event [stop], which is declared without any.
 test/unit/event-warnings/input.lucy:36:16: send(kid, ping, ...) in state [idle] gives data to an event that machine [quiet] declares without any.
 test/unit/event-warnings/input.lucy:44:8: [mixed] holds one machine where assign spawns into it, and a list where append does. Use one or the other.
-test/unit/event-warnings/input.lucy:45:16: send(many, ping) in state [idle] sends to [many], which holds a list of machines. A send goes to one machine.
+test/unit/event-warnings/input.lucy:45:16: send(many, nope) in state [idle] sends an event that machine [quiet] does not declare.
 export function createKid({ context = {} } = {}) {
   const listeners = new Set();
   const states = {
@@ -285,7 +285,15 @@ export function createKeeper({ context = {} } = {}) {
         machine.state = 'idle';
       },
       tell(event) {
-        machine.context.many.send({ type: 'ping', data: event.data });
+        for(const actor of machine.context.many ?? []) {
+          actor.send({ type: 'ping', data: event.data });
+        }
+        machine.state = 'idle';
+      },
+      nag(event) {
+        for(const actor of machine.context.many ?? []) {
+          actor.send({ type: 'nope', data: event.data });
+        }
         machine.state = 'idle';
       },
       both() {

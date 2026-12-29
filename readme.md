@@ -53,7 +53,7 @@ machine session {
 - A type is a single name: one imported with `use`, or one TypeScript already knows (`string`, `number`, `MouseEvent`). Give any other type (`string[]`, a union) a name in a `.ts` file and import it. A name used as an event's type is imported as a type only: the JavaScript leaves it out and the `.d.ts` has `import type`.
 - The type is that of the event's `data`: `machine.send({ type: 'login', data: user })`.
 - Events are declared in a top-level `machine { }` block, for that machine and the machines nested in its states. An event has one type, whichever state handles it.
-- The declarations change nothing in the JavaScript. The compiler warns about a transition on an event the machine doesn't declare, a declared event no state handles, `assign(key)` on an event declared without data, and `send(child, event)` to a machine spawned from the same file that doesn't declare `event`. A machine that declares no events is not checked.
+- The declarations change nothing in the JavaScript. The compiler warns about a transition on an event the machine doesn't declare, a declared event no state handles, `assign(key)` on an event declared without data, and `send(child, event)` to a machine spawned from the same file, or to a list of them, that doesn't declare `event`. A machine that declares no events is not checked.
 - In the `.d.ts`, the machine's events become `SessionEvents` (by name, so `SessionEvents['login']` types the event parameter of an imported guard or action) and their union `SessionEvent`. `send` takes a `SessionEvent`, or the name alone for an event without data. What the options supply is typed with the events it is used on, and the `context` passed in has to be able to hold the data that `assign(key)` stores.
 
 ## Values
@@ -139,6 +139,7 @@ machine todoList {
 - `append(key, spawn(...))` adds the new machine to the list in `context[key]`, which need not exist yet. The list, like the context, is replaced and not changed.
 - `remove(key, value)` stops the machine and takes it out of the list, if it is in it; if it isn't, nothing happens. The value is a path: `event.data`, `context.key`, or deeper.
 - `stop()` stops every machine in the list. A machine that reaches a final state stays in the list until it is removed.
+- `send(key, event)` to a list sends the event to every machine in it, in order: `runAll => send(cells, run)`. It goes over the list as it was when the send ran, so a machine removed or appended meanwhile is neither skipped nor sent to twice. The data is as for one machine, the data of the event being handled or a third argument (`send(cells, run, self)`), and a function given for it is called once, for all of them. What the machines send their `parent` meanwhile is queued, and handled after, in order. An empty list, or one nothing has appended to yet, is sent nothing.
 
 A machine kept in a key with `assign(key, spawn(...))` is stopped with `stop(key)`, which also sets the key to `null`:
 
@@ -179,7 +180,7 @@ machine report {
 - Replacing a list is `clear`, then `append`. An `each` that runs again adds again.
 - A list is changed only by these and `remove`, which stop what they take out: `assign` of a value to a key that `append` fills is an error, as are `clear` and `trim` of a key nothing appends to.
 - `append`, `remove`, `clear` and `trim` are keywords where an action goes, so a state can't be called any of them and be a transition's target. An event still can. `each` is only a keyword in an `append`, and `item` only in the block of the spawn in an `each`.
-- The compiler warns about a key that `assign` spawns into and `append` adds to, and about a `send` to a key that holds a list. A spawn in an `each` is checked for its inputs and symbols as any spawn is.
+- The compiler warns about a key that `assign` spawns into and `append` adds to. A spawn in an `each` is checked for its inputs and symbols as any spawn is, and a `send` to a list for the events its machines declare, as a send to one machine is.
 
 ## Views
 

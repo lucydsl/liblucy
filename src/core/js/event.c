@@ -136,7 +136,8 @@ static JSMachine unknown_actor;
 
 // What the checks know about the context keys that hold machines.
 typedef struct Actors {
-  // By key, the machine each assign(key, spawn(name)) spawns.
+  // By key, the machine each assign(key, spawn(name)) and
+  // append(key, spawn(name)) spawns.
   StrMap* machines;
   // The keys that hold one machine, and the ones that hold a list.
   StrSet singles;
@@ -163,9 +164,7 @@ static void collect_spawn(Printer* printer, JSMachine* machine, JSState* state, 
     if(str_set_add(&actors->lists, assign->key)) {
       string_list_append(&actors->list_keys, assign->key);
     }
-    return;
-  }
-  if(spawns) {
+  } else if(spawns) {
     str_set_add(&actors->singles, assign->key);
   }
   JSMachine* spawned = &unknown_actor;
@@ -241,12 +240,8 @@ static void check_action(Printer* printer, JSMachine* machine, JSState* state, J
     if(send->actor == NULL || send->event == NULL) {
       return;
     }
-    if(str_set_contains(&actors->lists, send->actor) && !str_set_contains(&actors->singles, send->actor)) {
-      printer_warn_state(printer, state,
-        "send(%s, %s) in state [%s] sends to [%s], which holds a list of machines. A send goes to one machine.\n",
-        send->actor, send->event, state->path, send->actor);
-      return;
-    }
+    // A key that holds a list is checked against the machine its appends
+    // spawn, as the send goes to each of them.
     JSMachine* actor = str_map_get(actors->machines, send->actor);
     if(actor == NULL || actor == &unknown_actor || actor == machine || actor->events == NULL) {
       return;
@@ -310,6 +305,9 @@ void printer_check_events(Printer* printer, JSMachine* machine) {
       printer_warn_machine(printer, machine,
         "[%s] holds one machine where assign spawns into it, and a list where append does. Use one or the other.\n",
         it.node->value);
+    } else {
+      // A send to it goes to every machine in it.
+      str_set_add(&machine->lists, it.node->value);
     }
   }
   visit_machine(printer, machine, check_action, &actors);

@@ -1,0 +1,52 @@
+// send to a key that append fills goes to every machine in the list, in
+// order, over the list as it was when the send ran. The data is as for one
+// machine: the handled event's, or a third argument, which a function
+// gives once for all of them. A send to a key that holds one machine is
+// as it was.
+use './host.js' { describe }
+
+machine cell {
+  input id
+  input notebook
+
+  event run
+  event reset
+  event label(string)
+  event poke(object)
+
+  initial state idle {
+    run => send(parent, ran, self) => done
+    reset => idle
+    label => assign(name)
+    poke => assign(by)
+  }
+
+  state done {
+    reset => idle
+  }
+}
+
+machine notebook {
+  action runAll = send(cells, run)
+
+  initial state ready {
+    @entry => assign(focused, spawn(cell) {
+      id = 'focus'
+      notebook = self
+    })
+    add => append(cells, spawn(cell) {
+      id = event.data
+      notebook = self
+    })
+    runAll => runAll
+    reset => send(cells, reset)
+    title => send(cells, label)
+    rename => send(cells, label, context.title)
+    named => send(cells, label, 'Untitled')
+    described => send(cells, label, describe)
+    symbol => send(cells, label, :summarise)
+    pokeAll => send(cells, poke, self)
+    focus => send(focused, poke)
+    ran => remove(cells, event.data)
+  }
+}
