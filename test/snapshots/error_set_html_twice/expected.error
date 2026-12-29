@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_set_html_twice/input.lucy[0m:5:23
+
+ [1m[31m𝒙[0m[31m This element has set:html already.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <div set:html={a} set:html={b}></div>
+                              [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

@@ -111,7 +111,8 @@ typedef struct AttributePart {
 
 // An attribute of an element: `name="value"`, `name`, one bound to a key
 // of the context, `value={name}`, or an event, `on:submit={add}`, which
-// sends the Lucy event when the DOM event fires.
+// sends the Lucy event when the DOM event fires. Names with a colon are
+// Lucy's when they start with on:, set: or ref:; any other is HTML's.
 typedef struct ViewAttribute {
   const char* name;
   // The value as written, quotes included, or NULL for none.
@@ -128,6 +129,13 @@ typedef struct ViewAttribute {
   // For on:name={event}, the DOM event's name and the Lucy event's.
   const char* dom_event;
   const char* event;
+  // set:html={key}: the key (or path) is the element's content, as HTML.
+  bool html;
+  // For ref:name, the name, which host functions find the element by in
+  // their refs. NULL for any other attribute.
+  const char* ref;
+  // Where the attribute starts in the source, for errors about it.
+  size_t start;
   struct ViewAttribute* next;
 } ViewAttribute;
 

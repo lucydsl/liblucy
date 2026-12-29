@@ -1,0 +1,49 @@
+// ref:name names an element. Every host function the machine calls with
+// (context, event) gets the machine's refs as a third argument. A ref in a
+// part is null while the part isn't shown, and every ref is null on a
+// server. A machine in a list has refs of its own.
+use './host.js' { focusEditor, scrollLog }
+
+machine line {
+  input text
+
+  initial state shown {
+    pick => action(:select)
+  }
+
+  view {
+    <li ref:row on:click={pick}>{text}</li>
+  }
+}
+
+machine console {
+  initial state ready {
+    reset => action(focusEditor) => ready
+    submit => guard(:hasText) => assign(text, :readText) => append(lines, spawn(line) {
+      text = context.text
+      :select = :selectLine
+    }) => ready
+    load => loading
+  }
+
+  state loading {
+    invoke(:load) {
+      done => assign(log, event.data) => waiting
+    }
+  }
+
+  state waiting {
+    delay(:pause) => action(scrollLog) => ready
+    view(status) {
+      <p class="status" ref:status>Loaded</p>
+    }
+  }
+
+  view {
+    <textarea ref:editor value={text}></textarea>
+    <ul ref:list>{lines}</ul>
+    <svg ref:diagram><g ref:nodes></g></svg>
+    <button on:click={reset}>reset</button>
+    {part(status)}
+  }
+}

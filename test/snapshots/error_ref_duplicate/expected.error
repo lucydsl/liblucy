@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_ref_duplicate/input.lucy[0m:5:29
+
+ [1m[31m𝒙[0m[31m The view names an element ref:field already. A ref's name is used once in a machine's view and its parts: give this one another.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <input ref:field> <input ref:field>
+                                    [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

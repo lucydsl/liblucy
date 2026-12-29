@@ -726,8 +726,16 @@ static void name_imports(Printer* printer) {
     str_set_add(&declared, machine->factory);
     if(machine->view != NULL) {
       str_set_add(&declared, machine->view->template_var);
+      if(machine->view->refs != NULL) {
+        str_set_add(&declared, printer->refs);
+      }
     }
     add_state_names(printer, &declared, machine->states);
+  }
+  // The helper for set:html, only in a module that has one, so that an
+  // import called html keeps its name in the others.
+  if(printer->needs_html) {
+    str_set_add(&declared, printer->html);
   }
   for(Node* node = printer->program->body; node != NULL; node = node->next) {
     if(node->type != NODE_IMPORT) {
@@ -801,6 +809,8 @@ void printer_build_model(Printer* printer) {
   printer->hydrate_option = printer_free_name(printer, "hydrate");
   printer->claim_text = printer_free_name(printer, "claimText");
   printer->clear_region = printer_free_name(printer, "clearRegion");
+  printer->html = printer_free_name(printer, "html");
+  printer->refs = printer_free_name(printer, "refs");
   printer_prepare_views(printer);
   for(JSMachine* machine = printer->machines; machine != NULL; machine = machine->next) {
     set_invoke_kinds(printer, machine->states);

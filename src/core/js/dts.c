@@ -56,6 +56,55 @@ static void add_event_type(Inventory* inventory, JSBuilder* jsb, JSSymbol* symbo
   js_builder_add_str(jsb, is_typed(inventory) ? "]" : " }>");
 }
 
+// The third parameter of a host function, for a machine with refs.
+static void add_refs_param(Inventory* inventory, JSBuilder* jsb) {
+  if(printer_has_refs(inventory->machine)) {
+    js_builder_add_format(jsb, ", refs: %sRefs", inventory->prefix);
+  }
+}
+
+// The interface a few HTML elements have, by tag, beyond HTMLElement.
+static const char* const html_element_types[][2] = {
+  { "a", "HTMLAnchorElement" }, { "area", "HTMLAreaElement" }, { "audio", "HTMLAudioElement" },
+  { "blockquote", "HTMLQuoteElement" }, { "br", "HTMLBRElement" }, { "button", "HTMLButtonElement" },
+  { "canvas", "HTMLCanvasElement" }, { "caption", "HTMLTableCaptionElement" }, { "col", "HTMLTableColElement" },
+  { "colgroup", "HTMLTableColElement" }, { "data", "HTMLDataElement" }, { "datalist", "HTMLDataListElement" },
+  { "del", "HTMLModElement" }, { "details", "HTMLDetailsElement" }, { "dialog", "HTMLDialogElement" },
+  { "div", "HTMLDivElement" }, { "dl", "HTMLDListElement" }, { "embed", "HTMLEmbedElement" },
+  { "fieldset", "HTMLFieldSetElement" }, { "form", "HTMLFormElement" }, { "h1", "HTMLHeadingElement" },
+  { "h2", "HTMLHeadingElement" }, { "h3", "HTMLHeadingElement" }, { "h4", "HTMLHeadingElement" },
+  { "h5", "HTMLHeadingElement" }, { "h6", "HTMLHeadingElement" }, { "hr", "HTMLHRElement" },
+  { "iframe", "HTMLIFrameElement" }, { "img", "HTMLImageElement" }, { "input", "HTMLInputElement" },
+  { "ins", "HTMLModElement" }, { "label", "HTMLLabelElement" }, { "legend", "HTMLLegendElement" },
+  { "li", "HTMLLIElement" }, { "map", "HTMLMapElement" }, { "menu", "HTMLMenuElement" },
+  { "meter", "HTMLMeterElement" }, { "object", "HTMLObjectElement" }, { "ol", "HTMLOListElement" },
+  { "optgroup", "HTMLOptGroupElement" }, { "option", "HTMLOptionElement" }, { "output", "HTMLOutputElement" },
+  { "p", "HTMLParagraphElement" }, { "picture", "HTMLPictureElement" }, { "pre", "HTMLPreElement" },
+  { "progress", "HTMLProgressElement" }, { "q", "HTMLQuoteElement" }, { "select", "HTMLSelectElement" },
+  { "slot", "HTMLSlotElement" }, { "source", "HTMLSourceElement" }, { "span", "HTMLSpanElement" },
+  { "table", "HTMLTableElement" }, { "tbody", "HTMLTableSectionElement" }, { "td", "HTMLTableCellElement" },
+  { "template", "HTMLTemplateElement" }, { "textarea", "HTMLTextAreaElement" },
+  { "tfoot", "HTMLTableSectionElement" }, { "th", "HTMLTableCellElement" }, { "thead", "HTMLTableSectionElement" },
+  { "time", "HTMLTimeElement" }, { "tr", "HTMLTableRowElement" }, { "track", "HTMLTrackElement" },
+  { "ul", "HTMLUListElement" }, { "video", "HTMLVideoElement" },
+};
+
+// The DOM's type for an element named with ref:: its own interface, from
+// the table, HTMLElement for any other HTML element, SVGSVGElement for an
+// <svg>, and SVGElement for the elements inside one.
+static const char* ref_type(const JSViewRef* ref) {
+  const char* tag = ref->element->name;
+  if(ref->svg) {
+    return strcmp(tag, "svg") == 0 ? "SVGSVGElement" : "SVGElement";
+  }
+  for(size_t i = 0; i < sizeof(html_element_types) / sizeof(html_element_types[0]); i++) {
+    if(strcmp(html_element_types[i][0], tag) == 0) {
+      return html_element_types[i][1];
+    }
+  }
+  return "HTMLElement";
+}
+
 // A bag of the options interface: `actions: { log: (...) => void; };`.
 static void print_bag(Inventory* inventory, JSBuilder* jsb, JSSymbolBag* bag, const char* name, const char* returns) {
   if(bag->head == NULL) {
@@ -68,11 +117,12 @@ static void print_bag(Inventory* inventory, JSBuilder* jsb, JSSymbolBag* bag, co
     if(symbol->forwarded) {
       // Called by the machine it is given to, with that one's context
       // and events.
-      js_builder_add_format(jsb, "context: any, event: any) => %s;\n", returns);
+      js_builder_add_format(jsb, "context: any, event: any%s) => %s;\n", symbol->forwarded_refs ? ", refs: any" : "", returns);
       continue;
     }
     js_builder_add_str(jsb, "context: TContext, event: ");
     add_event_type(inventory, jsb, symbol);
+    add_refs_param(inventory, jsb);
     js_builder_add_str(jsb, ") => ");
     if(symbol->key != NULL) {
       js_builder_add_format(jsb, "TContext['%s']", symbol->key);
@@ -315,6 +365,16 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
     }
     js_builder_close(jsb, "}");
   }
+  // The elements its view names with ref:, which its host functions get
+  // as their third argument. Each is null while its part isn't shown, and
+  // on a server.
+  if(printer_has_refs(machine)) {
+    js_builder_open(jsb, "export interface %sRefs {", prefix);
+    for(JSViewRef* ref = machine->view->refs; ref != NULL; ref = ref->next) {
+      js_builder_line(jsb, "%s: %s | null;", ref->name, ref_type(ref));
+    }
+    js_builder_close(jsb, "}");
+  }
   js_builder_blank(jsb);
 
   // The context the machine starts with: any of its keys, as it assigns
@@ -357,11 +417,16 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
     js_builder_open(jsb, "services: {");
     for(JSSymbol* symbol = interface->services.head; symbol != NULL; symbol = symbol->next) {
       if(symbol->forwarded) {
-        js_builder_line(jsb, "%s: (context: any, event: any) => Promise<unknown>;", symbol->name);
-      } else if(typed) {
-        js_builder_line(jsb, "%s: (context: TContext, event: %sAnyEvent) => Promise<unknown>;", symbol->name, prefix);
+        js_builder_line(jsb, "%s: (context: any, event: any%s) => Promise<unknown>;", symbol->name, symbol->forwarded_refs ? ", refs: any" : "");
       } else {
-        js_builder_line(jsb, "%s: (context: TContext, event: TEvent) => Promise<unknown>;", symbol->name);
+        js_builder_add_indent(jsb);
+        if(typed) {
+          js_builder_add_format(jsb, "%s: (context: TContext, event: %sAnyEvent", symbol->name, prefix);
+        } else {
+          js_builder_add_format(jsb, "%s: (context: TContext, event: TEvent", symbol->name);
+        }
+        add_refs_param(&inventory, jsb);
+        js_builder_add_str(jsb, ") => Promise<unknown>;\n");
       }
     }
     for(JSSymbol* symbol = interface->actors.head; symbol != NULL; symbol = symbol->next) {

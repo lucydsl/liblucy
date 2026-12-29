@@ -326,13 +326,14 @@ static bool forward_spawn(Printer* printer, JSMachine* machine, SpawnExpression*
     const char* name = ((SymbolExpression*)field->value)->name;
     for(size_t i = 0; i < INTERFACE_BAGS; i++) {
       JSSymbolBag* bag = printer_interface_bag(machine->interface, i);
-      if(str_map_get(printer_interface_bag(child->interface, i)->by_name, field->name) == NULL ||
-         str_map_get(bag->by_name, name) != NULL) {
+      JSSymbol* received = str_map_get(printer_interface_bag(child->interface, i)->by_name, field->name);
+      if(received == NULL || str_map_get(bag->by_name, name) != NULL) {
         continue;
       }
       JSSymbol* symbol = ARENA_NEW(printer->arena, JSSymbol);
       symbol->name = name;
       symbol->forwarded = true;
+      symbol->forwarded_refs = received->forwarded ? received->forwarded_refs : printer_has_refs(child);
       string_list_init(&symbol->events, printer->arena);
       str_map_set(bag->by_name, name, symbol);
       *bag->tail = symbol;
