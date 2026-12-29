@@ -1,0 +1,7 @@
+machine m {
+  initial state js {}
+
+  view {
+    <div set:html={is(js)}></div>
+  }
+}

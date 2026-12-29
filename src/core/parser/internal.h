@@ -330,3 +330,11 @@ bool parser_number_is_valid(const char* word);
 /* What a value can be, for an error. */
 const char* parser_value_help(void);
 ParseStatus parser_consume_inline_delay(Parser*, TransitionNode*);
+/*
+ * is.c. Whether word, just read, is the word is with a ( right after it,
+ * which starts is(state) or is(key, state).
+ */
+bool parser_at_is(const Parser*, const char* word);
+/* is(state) or is(key, state), after the word is, the ( being next: read
+ * up to and including its ). NULL after an error. */
+IsExpression* parser_consume_is(Parser*);

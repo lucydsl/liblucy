@@ -6,8 +6,12 @@ function escape(value) {
 }
 
 // An attribute bound to a key: there for true and other values, as
-// written, and left out for false, null and undefined.
+// written, and left out for false, null and undefined. aria- and data-
+// attributes are strings, so true and false are written as words.
 function attr(name, value) {
+  if(typeof value === 'boolean' && /^(aria|data)-/.test(name)) {
+    value = String(value);
+  }
   if(value == null || value === false) {
     return '';
   }

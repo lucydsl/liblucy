@@ -170,6 +170,7 @@ static void print_enter(Printer* printer, JSState* state) {
 
   if(state->child == NULL) {
     js_builder_line(jsb, "machine.state = '%s';", state->path);
+    printer_print_view_state(printer);
   }
   if(state->top_final) {
     js_builder_line(jsb, "machine.done = true;");
@@ -193,6 +194,7 @@ static void print_enter(Printer* printer, JSState* state) {
       js_builder_line(jsb, "enter%s(%s);", state->initial->ident, child_event ? "event" : "");
     } else {
       js_builder_line(jsb, "machine.state = '%s';", printer_leaf(state->initial)->path);
+      printer_print_view_state(printer);
     }
   }
   if(node->immediate_transition != NULL) {

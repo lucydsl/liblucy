@@ -67,14 +67,15 @@ export default function run({ mod, assert }) {
     '<input type="text" value="&#60;Ada &#38; &#34;Bo&#34;&#62;"><ul></ul>');
 
   // Each machine in a list renders its own view; a bound attribute is
-  // written for true and left out for undefined.
+  // written for true and left out for undefined, and a data- attribute
+  // writes true as the word.
   page.send({ type: 'rename', data: 'Ada' });
   page.send({ type: 'add', data: 'milk' });
   page.send({ type: 'add', data: 'eggs' });
   page.context.items[1].send({ type: 'check', data: true });
   assert.equal(page.render(),
     '<h1 title="${x}">`Hi` $Ada</h1><input type="text" value="Ada">' +
-    '<ul><li><input type="checkbox">milk</li><li data-done><input type="checkbox" checked>eggs</li></ul>');
+    '<ul><li><input type="checkbox">milk</li><li data-done="true"><input type="checkbox" checked>eggs</li></ul>');
 
   // The part is there in the state's children, and gone when it's left.
   const status = '<p class="status" title="Ada">Saving Ada</p>';

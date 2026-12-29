@@ -86,6 +86,7 @@ void printer_print_enter_target(Printer* printer, JSState* owner, Expression* de
   }
   if(!(point->flags & STATE_NEEDS_ENTER)) {
     js_builder_line(jsb, "machine.state = '%s';", printer_leaf(point)->path);
+    printer_print_view_state(printer);
     if(point->top_final) {
       js_builder_line(jsb, "machine.done = true;");
     }

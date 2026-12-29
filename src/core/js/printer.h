@@ -101,6 +101,35 @@ typedef struct JSViewText {
   struct JSViewText* next;
 } JSViewText;
 
+// A text node of a view that shows is(state) or is(key, state), or an
+// attribute bound to one, which the output sets again when the state
+// changes.
+typedef struct JSViewIs {
+  const IsExpression* is;
+  // !is(...).
+  bool negate;
+  // The text node's variable, or the element's.
+  const char* var;
+  // The attribute, or NULL for a text node.
+  const char* attribute;
+  // In a state's part, which isn't made until the state is first entered.
+  bool in_part;
+  struct JSViewIs* next;
+} JSViewIs;
+
+// A key whose kept machine's state a view's is(key, state) shows: the
+// function that sets those bindings again when the state has changed
+// (showTabsState), the variable for the state they last showed
+// (tabsState), and the one for the unsubscribe function of the machine
+// the key holds (tabsUnsubscribe).
+typedef struct JSViewWatch {
+  const char* key;
+  const char* show;
+  const char* last;
+  const char* unsubscribe;
+  struct JSViewWatch* next;
+} JSViewWatch;
+
 // An element of a view named with ref:name, which host functions get in
 // the machine's refs.
 typedef struct JSViewRef {
@@ -146,6 +175,13 @@ typedef struct JSView {
   // then its parts. NULL when it names none, and then the machine has no
   // refs, and its host functions get only the context and the event.
   JSViewRef* refs;
+  // The bindings to is(...), in the order they are in the view.
+  JSViewIs* is_bindings;
+  // The function that sets the ones of the machine's own state again,
+  // after each change of it (showState), or NULL when there are none.
+  const char* show_state;
+  // The keys whose kept machines' states its bindings show, in order.
+  JSViewWatch* watches;
 } JSView;
 
 // A :symbol a machine's options have to provide.
@@ -275,6 +311,10 @@ struct JSMachine {
   // its hydrate option, rather than making its own. Every machine with a
   // view does, except those that are spawned.
   bool adopts;
+  // For is(key, state) (is.c): by key, the machines assign(key, spawn(...))
+  // keeps in it, and the keys append fills. Made when first needed.
+  StrMap* kept_machines;
+  StrSet appended;
 };
 
 /*
@@ -320,6 +360,9 @@ typedef struct Printer {
   // view has one that isn't set as a property.
   const char* attr;
   bool needs_attr;
+  // An aria- or data- attribute is bound, which the attr function writes
+  // true and false in as words.
+  bool needs_attr_words;
   // The function that sets an element's content from set:html={key}, and
   // the variable for a machine's refs.
   const char* html;
@@ -489,6 +532,22 @@ bool printer_value_reads_context(const Expression*);
  * guard that is a path of the context does neither. */
 bool printer_guards_take_event(Printer*, TransitionGuard*);
 bool printer_guards_call_out(Printer*, TransitionGuard*);
+
+/* is.c: is(state) and is(key, state). */
+
+/* Report each is(...) of machine's guards and view whose key doesn't hold
+ * one machine it spawned, or whose state doesn't exist. */
+void printer_check_is(Printer*, JSMachine* machine);
+/* What is reads the state from, as JavaScript: machine.state, or the
+ * kept machine's, read from context (machine.context, or context in a
+ * factory before the machine is made): context.tabs?.state. */
+const char* printer_is_state(Printer*, const IsExpression* is, const char* context);
+/* The test of is, as JavaScript, on state, what printer_is_state gives
+ * (or a variable holding it), in machine. negate for !is(...). */
+const char* printer_is_test(Printer*, JSMachine* machine, const IsExpression* is, const char* state, bool negate);
+/* Whether is, of the machine's own state, is true as the machine starts. */
+bool printer_is_initially(JSMachine* machine, const IsExpression* is);
+
 /* view.c */
 
 /*
@@ -512,6 +571,11 @@ bool printer_view_has_list(Printer*, const char* key);
 /* The node a list of machines' views end at (its var is the marker's
  * variable), or NULL when the view doesn't show key as a list. */
 ViewNode* printer_view_list_end(Printer*, const char* key);
+/* After machine.state is set: the bindings to is(state) set again. */
+void printer_print_view_state(Printer*);
+/* Before a machine handles an event: the bindings to is(key, state) set
+ * again, if a kept machine's state has changed since they were. */
+void printer_print_view_sync(Printer*);
 /* In a state's enter function, its part put in; in its exit function,
  * taken out. */
 void printer_print_part_enter(Printer*, JSState*);

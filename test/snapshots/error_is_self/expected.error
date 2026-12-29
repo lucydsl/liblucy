@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_is_self/input.lucy[0m:3:23
+
+ [1m[31m𝒙[0m[31m A machine's own state is is(state), with no key, as in is(running).
+
+[0m[1m[37m    1[0m │ machine m {
+[1m[37m    2[0m │   initial state on {
+[1m[37m    3[0m │     check => guard(is(self, on)) => on
+                              [1m[31m˄[0m
+[1m[37m    4[0m │   }
+[1m[37m    5[0m │ }
+
+
+Compilation failed!

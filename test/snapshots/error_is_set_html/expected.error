@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_is_set_html/input.lucy[0m:5:20
+
+ [1m[31m𝒙[0m[31m set:html takes a key or a path. is(...) is true or false, which isn't HTML.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <div set:html={is(js)}></div>
+                           [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

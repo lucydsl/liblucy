@@ -135,13 +135,14 @@ static const char* clean_text(Parser* parser, const char* raw, size_t length) {
 }
 
 // What a binding in braces is: a key, a path from one, a key negated,
-// or a literal, which never changes.
+// a state, is(state) or is(key, state), or a literal, which never changes.
 typedef struct Binding {
-  // The key, or NULL for a literal.
+  // The key, or NULL for a literal or is.
   const char* key;
   PathStep* path;
   bool negate;
   LiteralExpression* literal;
+  IsExpression* is;
 } Binding;
 
 static bool is_digit(char c) {
@@ -228,8 +229,8 @@ static ParseStatus consume_binding_end(Parser* parser, const char* help) {
 }
 
 // What is in braces, from after the {, up to the } that ends it, which is
-// read too: a key, a path, !key or !path, or a literal. help is the error
-// for anything else.
+// read too: a key, a path, is(...), any of them with a ! before, or a
+// literal. help is the error for anything else.
 static ParseStatus consume_binding(Parser* parser, Binding* binding, const char* help) {
   skip_space(parser);
   char c = peek(parser);
@@ -253,6 +254,13 @@ static ParseStatus consume_binding(Parser* parser, Binding* binding, const char*
       parser_error_back(parser, 0, help);
     }
     return PARSE_FATAL;
+  }
+  if(parser_at_is(parser, name)) {
+    binding->is = parser_consume_is(parser);
+    if(binding->is == NULL) {
+      return PARSE_FATAL;
+    }
+    return consume_binding_end(parser, help);
   }
   LiteralExpression* literal = parser_keyword_literal(parser, name);
   if(literal != NULL) {
@@ -325,7 +333,7 @@ static const char* literal_shown(const LiteralExpression* literal) {
 // like any other: from after the {.
 static ParseStatus consume_value(Parser* parser, ViewNode** out) {
   static const char* const help =
-    "Expected a key of the context, as in {name}, a path, as in {user.name}, a literal, as in {'text'}, or a part, as in {part(name)}.";
+    "Expected a key of the context, as in {name}, a path, as in {user.name}, a literal, as in {'text'}, a state, as in {is(running)}, or a part, as in {part(name)}.";
   skip_space(parser);
   size_t mark = parser->index;
   const char* name = take_while(parser, is_identifier_char);
@@ -372,6 +380,7 @@ static ParseStatus consume_value(Parser* parser, ViewNode** out) {
   node->name = binding.key;
   node->path = binding.path;
   node->negate = binding.negate;
+  node->is = binding.is;
   *out = node;
   return PARSE_OK;
 }
@@ -507,6 +516,12 @@ static ParseStatus consume_mixed(Parser* parser, ViewNode* element, ViewAttribut
         status = PARSE_FATAL;
         break;
       }
+      if(binding.is != NULL) {
+        parser_error_back(parser, parser->index - mark,
+          "is(...) is true or false, which an attribute's text would show as the word. Style what an attribute already says, as in aria-selected={is(js)} with [aria-selected=true] in the CSS, or keep a flag in a key.");
+        status = PARSE_FATAL;
+        break;
+      }
       if(binding.negate) {
         parser_error_back(parser, parser->index - mark,
           "! makes true or false, which an attribute's text would show as the word. Bind the whole attribute, as in hidden={!open}, or assign the text to a key.");
@@ -570,6 +585,12 @@ static ParseStatus consume_mixed(Parser* parser, ViewNode* element, ViewAttribut
     return PARSE_FATAL;
   }
   return PARSE_OK;
+}
+
+// Whether an attribute writes true and false as words, as its value is a
+// string that means something either way: aria- and data- attributes.
+static bool is_word_attribute(const char* name) {
+  return strncmp(name, "aria-", 5) == 0 || strncmp(name, "data-", 5) == 0;
 }
 
 // The attributes of an element, up to and including its > or />.
@@ -691,6 +712,11 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
               "set:html takes a key or a path, not a literal: markup that never changes goes in the view itself.");
             return PARSE_FATAL;
           }
+          if(attribute->html && binding.is != NULL) {
+            parser_error_back(parser, parser->index - mark,
+              "set:html takes a key or a path. is(...) is true or false, which isn't HTML.");
+            return PARSE_FATAL;
+          }
           if(attribute->html && binding.negate) {
             parser_error_back(parser, parser->index - mark,
               "set:html takes a key or a path. ! makes true or false, which isn't HTML.");
@@ -705,10 +731,13 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
               return PARSE_FATAL;
             }
             LiteralKind kind = binding.literal->kind;
-            if(kind == LITERAL_FALSE || kind == LITERAL_NULL) {
+            if(is_word_attribute(name) && (kind == LITERAL_TRUE || kind == LITERAL_FALSE)) {
+              // aria- and data- attributes are strings, so true and false
+              // are written as the words.
+              attribute->value = kind == LITERAL_TRUE ? "\"true\"" : "\"false\"";
+            } else if(kind == LITERAL_FALSE || kind == LITERAL_NULL) {
               continue;
-            }
-            if(kind != LITERAL_TRUE) {
+            } else if(kind != LITERAL_TRUE) {
               StrBuilder* sb = str_builder_create();
               str_builder_add_char(sb, '"');
               add_escaped(sb, literal_shown(binding.literal), true);
@@ -720,6 +749,7 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
             attribute->key = binding.key;
             attribute->path = binding.path;
             attribute->negate = binding.negate;
+            attribute->is = binding.is;
           }
         }
       } else if(quote == '"' || quote == '\'') {
@@ -801,7 +831,7 @@ static ParseStatus skip_comment(Parser* parser) {
 static void move_textarea_value(Parser* parser, ViewNode* element) {
   for(ViewAttribute** link = &element->attributes; *link != NULL; link = &(*link)->next) {
     ViewAttribute* attribute = *link;
-    if(strcmp(attribute->name, "value") != 0 || attribute->key != NULL || attribute->event != NULL) {
+    if(strcmp(attribute->name, "value") != 0 || attribute->key != NULL || attribute->is != NULL || attribute->event != NULL) {
       continue;
     }
     *link = attribute->next;

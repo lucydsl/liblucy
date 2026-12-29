@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_is_parent/input.lucy[0m:5:19
+
+ [1m[31m𝒙[0m[31m is takes the key of a machine this one keeps, not its parent's: a machine that needs to know its parent's state is sent an event.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <p hidden={is(parent, on)}>on</p>
+                          [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

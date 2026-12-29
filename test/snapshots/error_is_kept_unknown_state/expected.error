@@ -1,0 +1,25 @@
+[1m[37mtest/snapshots/error_is_kept_unknown_state/input.lucy[0m:22:29
+
+ [1m[31m𝒙[0m[31m Unknown state [javascript], which is(source, javascript) tests: machine [tabs], kept in [source], has no such state.
+
+[0m[1m[37m    20[0m │   view {
+[1m[37m    21[0m │     {source}
+[1m[37m    22[0m │     <pre hidden={!is(source, javascript)}>js</pre>
+                                     [1m[31m˄[0m
+[1m[37m    23[0m │     <pre hidden={!is(either, off)}>off</pre>
+[1m[37m    24[0m │   }
+
+
+[1m[37mtest/snapshots/error_is_kept_unknown_state/input.lucy[0m:23:29
+
+ [1m[31m𝒙[0m[31m Unknown state [off], which is(either, off) tests: none of the machines kept in [either] has such a state.
+
+[0m[1m[37m    21[0m │     {source}
+[1m[37m    22[0m │     <pre hidden={!is(source, javascript)}>js</pre>
+[1m[37m    23[0m │     <pre hidden={!is(either, off)}>off</pre>
+                                     [1m[31m˄[0m
+[1m[37m    24[0m │   }
+[1m[37m    25[0m │ }
+
+
+Compilation failed!

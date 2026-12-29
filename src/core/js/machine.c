@@ -135,6 +135,7 @@ static void print_run(Printer* printer, JSMachine* machine) {
     js_builder_line(jsb, "return;");
     js_builder_close(jsb, "}");
   }
+  printer_print_view_sync(printer);
   js_builder_line(jsb, "%s = true;", printer->busy);
   js_builder_open(jsb, "try {");
   js_builder_line(jsb, "step();");
@@ -263,6 +264,7 @@ void printer_print_machine(Printer* printer, JSMachine* machine) {
       js_builder_open(jsb, "try {");
       js_builder_open(jsb, "do {");
     }
+    printer_print_view_sync(printer);
     js_builder_line(jsb, "const handler = states[machine.state][event.type];");
     js_builder_open(jsb, "if(handler) {");
     js_builder_line(jsb, "handler(event);");

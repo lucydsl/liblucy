@@ -1,0 +1,45 @@
+// is(state) and is(key, state) in a view (decision lucydsl/home 024e12b):
+// bindings set again when the machine's own state changes (showState) and
+// when the kept machine's does (showTabsState: subscribed to it, called
+// after the key is assigned or stopped, and before each event). aria- and
+// data- attributes write true and false as words.
+machine tabs {
+  initial state lucy {
+    pick => js
+  }
+  state js {
+    pick => lucy
+  }
+  state more {
+    machine inner {
+      initial state a {}
+      state b {}
+    }
+  }
+
+  view {
+    <button aria-selected={is(lucy)} on:click={pick}>Lucy</button>
+    <button aria-selected={is(js)} data-more={is(more)}>JS</button>
+  }
+}
+
+machine page {
+  initial state idle {
+    @entry => assign(tabs, spawn(tabs))
+    go => guard(is(tabs, js)) => busy
+    drop => stop(tabs)
+  }
+  state busy {
+    back => idle
+    view(status) {
+      <p hidden={!is(busy)} data-tab={is(tabs, more)}>{is(tabs, more.b)}</p>
+    }
+  }
+
+  view {
+    {tabs}
+    <pre hidden={!is(tabs, lucy)} data-open={true} data-shut={false}>lucy</pre>
+    <span>{!is(idle)}</span>
+    <div>{part(status)}</div>
+  }
+}
