@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_set_other/input.lucy[0m:5:10
+
+ [1m[31m𝒙[0m[31m set: is Lucy's, and set:html={key} is the only one: it shows a key's HTML. To bind an attribute, write class={key}.
+
+[0m[1m[37m    3[0m │ 
+[1m[37m    4[0m │   view {
+[1m[37m    5[0m │     <div set:class={kind}></div>
+                 [1m[31m˄[0m
+[1m[37m    6[0m │   }
+[1m[37m    7[0m │ }
+
+
+Compilation failed!

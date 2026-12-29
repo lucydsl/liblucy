@@ -127,10 +127,10 @@ static void print_invoke(Printer* printer, JSState* state) {
   Expression* ref = invoke->expr->ref;
   js_builder_add_indent(jsb);
   if(ref->type == EXPRESSION_IDENTIFIER) {
-    js_builder_add_format(jsb, "const promise = %s(machine.context, event);\n",
-      printer_import_name(printer, ((IdentifierExpression*)ref)->name));
+    js_builder_add_format(jsb, "const promise = %s(machine.context, event%s);\n",
+      printer_import_name(printer, ((IdentifierExpression*)ref)->name), printer_refs_arg(printer));
   } else {
-    js_builder_add_format(jsb, "const promise = services.%s(machine.context, event);\n", ((SymbolExpression*)ref)->name);
+    js_builder_add_format(jsb, "const promise = services.%s(machine.context, event%s);\n", ((SymbolExpression*)ref)->name, printer_refs_arg(printer));
   }
   js_builder_line(jsb, "%sPromise = promise;", state->var);
   const char* data_param = printer->ts ? "(data: any)" : "data";

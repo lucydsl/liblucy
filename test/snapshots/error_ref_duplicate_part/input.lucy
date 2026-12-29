@@ -1,0 +1,16 @@
+machine m {
+  initial state ready {
+    edit => editing
+  }
+
+  state editing {
+    view(form) {
+      <textarea ref:editor></textarea>
+    }
+  }
+
+  view {
+    <pre ref:editor></pre>
+    {part(form)}
+  }
+}

@@ -94,10 +94,24 @@ typedef struct JSViewText {
   // For a mixed attribute, class="tab {kind}", the attribute, set as a
   // whole when any key in it is assigned.
   const ViewAttribute* mixed;
+  // For set:html={key}, the element's content, set as a whole.
+  bool html;
   // In a state's part, which isn't made until the state is first entered.
   bool in_part;
   struct JSViewText* next;
 } JSViewText;
+
+// An element of a view named with ref:name, which host functions get in
+// the machine's refs.
+typedef struct JSViewRef {
+  const char* name;
+  ViewNode* element;
+  // The state whose part it is in, or NULL for one in the view itself.
+  JSState* state;
+  // It is inside an <svg> (and not back in HTML through a foreignObject).
+  bool svg;
+  struct JSViewRef* next;
+} JSViewRef;
 
 // What the printer knows of a machine's view (view.c).
 typedef struct JSView {
@@ -124,6 +138,10 @@ typedef struct JSView {
   // render() takes the value of the <select value={key}> it is in, from
   // the machine whose list it is in, and marks its option selected by it.
   bool option_param;
+  // Its elements named with ref:, in the order they are in the view and
+  // then its parts. NULL when it names none, and then the machine has no
+  // refs, and its host functions get only the context and the event.
+  JSViewRef* refs;
 } JSView;
 
 // A :symbol a machine's options have to provide.
@@ -140,6 +158,8 @@ typedef struct JSSymbol {
   // spawns (`:name = :symbol` in a spawn's block), which calls it with its
   // own context and events.
   bool forwarded;
+  // The machine that calls one it is given gets its refs too.
+  bool forwarded_refs;
   struct JSSymbol* next;
 } JSSymbol;
 
@@ -293,6 +313,11 @@ typedef struct Printer {
   // view has one that isn't set as a property.
   const char* attr;
   bool needs_attr;
+  // The function that sets an element's content from set:html={key}, and
+  // the variable for a machine's refs.
+  const char* html;
+  bool needs_html;
+  const char* refs;
   // For the ssr target: the function that escapes text for HTML, and the
   // one that makes a view's string.
   const char* escape;
@@ -484,6 +509,12 @@ ViewNode* printer_view_list_end(Printer*, const char* key);
  * taken out. */
 void printer_print_part_enter(Printer*, JSState*);
 void printer_print_part_exit(Printer*, JSState*);
+/* The refs argument host functions get after the context and the event,
+ * ", refs", when the machine being printed names elements with ref:, else
+ * "". */
+const char* printer_refs_arg(Printer*);
+/* Whether a machine names elements with ref:. */
+bool printer_has_refs(const JSMachine*);
 /* Whether a name is one the source imports, or an import's alias. */
 bool printer_is_imported(Printer*, const char* name);
 /* The name of one of the output's own variables: base. An import with the

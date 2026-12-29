@@ -1,0 +1,28 @@
+// set:html={key} makes a key's value an element's content, as HTML: a
+// string as it is, a DOM node (in the browser) as it is, and nothing for
+// null and undefined. It is set again, as a whole, when the key is
+// assigned. Names with other prefixes, xlink:href, are HTML's.
+use './host.js' { highlight }
+
+machine cell {
+  input source
+
+  initial state editing {
+    edit => assign(code, highlight) => editing
+    run => running
+  }
+
+  state running {
+    done => assign(output, event.data) => editing
+    view(result) {
+      <div class="output" set:html={output.html}></div>
+    }
+  }
+
+  view {
+    <pre class="code" set:html={code}></pre>
+    <p class="note" set:html={source}> </p>
+    <svg><use xlink:href="#icon"></use></svg>
+    {part(result)}
+  }
+}

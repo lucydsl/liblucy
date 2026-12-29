@@ -73,10 +73,10 @@ static void add_value(Printer* printer, Expression* value) {
     } else if(strcmp(name, "parent") == 0) {
       js_builder_add_str(jsb, printer->parent);
     } else {
-      js_builder_add_format(jsb, "%s(%s, event)", printer_import_name(printer, name), printer_context(printer));
+      js_builder_add_format(jsb, "%s(%s, event%s)", printer_import_name(printer, name), printer_context(printer), printer_refs_arg(printer));
     }
   } else if(value->type == EXPRESSION_SYMBOL) {
-    js_builder_add_format(jsb, "assigns.%s(%s, event)", ((SymbolExpression*)value)->name, printer_context(printer));
+    js_builder_add_format(jsb, "assigns.%s(%s, event%s)", ((SymbolExpression*)value)->name, printer_context(printer), printer_refs_arg(printer));
   }
 }
 
@@ -652,9 +652,9 @@ static void print_send(Printer* printer, SendExpression* send) {
 // (from the options bag named by bag).
 static void print_call(Printer* printer, Expression* ref, const char* bag) {
   if(ref->type == EXPRESSION_IDENTIFIER) {
-    js_builder_line(printer->jsb, "%s(machine.context, event);", printer_import_name(printer, ((IdentifierExpression*)ref)->name));
+    js_builder_line(printer->jsb, "%s(machine.context, event%s);", printer_import_name(printer, ((IdentifierExpression*)ref)->name), printer_refs_arg(printer));
   } else if(ref->type == EXPRESSION_SYMBOL) {
-    js_builder_line(printer->jsb, "%s.%s(machine.context, event);", bag, ((SymbolExpression*)ref)->name);
+    js_builder_line(printer->jsb, "%s.%s(machine.context, event%s);", bag, ((SymbolExpression*)ref)->name, printer_refs_arg(printer));
   }
 }
 
@@ -761,9 +761,9 @@ void printer_add_delay_length(Printer* printer, DelayExpression* delay) {
   if(delay->ref == NULL) {
     js_builder_add_format(jsb, "%d", delay->time);
   } else if(delay->ref->type == EXPRESSION_IDENTIFIER) {
-    js_builder_add_format(jsb, "%s(machine.context, event)", printer_import_name(printer, ((IdentifierExpression*)delay->ref)->name));
+    js_builder_add_format(jsb, "%s(machine.context, event%s)", printer_import_name(printer, ((IdentifierExpression*)delay->ref)->name), printer_refs_arg(printer));
   } else if(delay->ref->type == EXPRESSION_SYMBOL) {
-    js_builder_add_format(jsb, "delays.%s(machine.context, event)", ((SymbolExpression*)delay->ref)->name);
+    js_builder_add_format(jsb, "delays.%s(machine.context, event%s)", ((SymbolExpression*)delay->ref)->name, printer_refs_arg(printer));
   }
 }
 
@@ -821,9 +821,9 @@ void printer_add_guards(Printer* printer, TransitionGuard* guard) {
     if(ref == NULL) {
       js_builder_add_str(jsb, "true");
     } else if(ref->type == EXPRESSION_IDENTIFIER) {
-      js_builder_add_format(jsb, "%s(machine.context, event)", printer_import_name(printer, ((IdentifierExpression*)ref)->name));
+      js_builder_add_format(jsb, "%s(machine.context, event%s)", printer_import_name(printer, ((IdentifierExpression*)ref)->name), printer_refs_arg(printer));
     } else if(ref->type == EXPRESSION_SYMBOL) {
-      js_builder_add_format(jsb, "guards.%s(machine.context, event)", ((SymbolExpression*)ref)->name);
+      js_builder_add_format(jsb, "guards.%s(machine.context, event%s)", ((SymbolExpression*)ref)->name, printer_refs_arg(printer));
     } else if(ref->type == EXPRESSION_MEMBER) {
       add_path(printer, "machine.context", (MemberExpression*)ref);
     } else {

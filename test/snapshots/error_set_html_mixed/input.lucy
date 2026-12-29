@@ -1,0 +1,7 @@
+machine m {
+  initial state ready {}
+
+  view {
+    <div set:html="<b>{name}</b>"></div>
+  }
+}

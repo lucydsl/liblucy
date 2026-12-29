@@ -598,6 +598,7 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
       *self_closing = true;
       return PARSE_OK;
     }
+    size_t attribute_start = parser->index + 1;
     const char* name = take_while(parser, is_name_char);
     if(name[0] == '\0') {
       parser_error_backf(parser, 0, "Expected the name of an attribute of <%s>.", element->name);
@@ -605,6 +606,7 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
     }
     ViewAttribute* attribute = ARENA_NEW(parser->arena, ViewAttribute);
     attribute->name = name;
+    attribute->start = attribute_start;
     bool event = strncmp(name, "on:", 3) == 0;
     if(event) {
       attribute->dom_event = name + 3;
@@ -613,12 +615,59 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
         return PARSE_FATAL;
       }
     }
+    // Names with a colon are Lucy's: on:, set: and ref:. Any other prefix
+    // is HTML's, as SVG's xlink:href is.
+    if(strncmp(name, "set:", 4) == 0) {
+      if(strcmp(name + 4, "html") != 0) {
+        parser_error_backf(parser, parser->index - attribute_start + 1,
+          "set: is Lucy's, and set:html={key} is the only one: it shows a key's HTML. To bind an attribute, write %s={key}.",
+          name[4] != '\0' ? name + 4 : "name");
+        return PARSE_FATAL;
+      }
+      for(const ViewAttribute* other = element->attributes; other != NULL; other = other->next) {
+        if(other->html) {
+          parser_error_back(parser, parser->index - attribute_start + 1, "This element has set:html already.");
+          return PARSE_FATAL;
+        }
+      }
+      attribute->html = true;
+    }
+    if(strncmp(name, "ref:", 4) == 0) {
+      const char* ref = name + 4;
+      bool valid = ref[0] != '\0' && !is_digit(ref[0]);
+      for(const char* ch = ref; *ch != '\0'; ch++) {
+        valid = valid && is_identifier_char(*ch);
+      }
+      if(!valid) {
+        parser_error_back(parser, parser->index - attribute_start + 1,
+          "A ref is named after ref:, with a name a host function reads it by: <textarea ref:editor> is refs.editor.");
+        return PARSE_FATAL;
+      }
+      attribute->ref = ref;
+    }
     skip_space(parser);
+    if(attribute->ref != NULL && peek(parser) == '=') {
+      parser_error_backf(parser, parser->index - attribute_start + 1,
+        "A ref names its element and has no value: write <%s %s>, and host functions get the element as refs.%s.",
+        element->name, name, attribute->ref);
+      return PARSE_FATAL;
+    }
+    if(attribute->html && peek(parser) != '=') {
+      parser_error_back(parser, parser->index - attribute_start + 1,
+        "set:html shows the HTML a key holds, as in set:html={code}.");
+      return PARSE_FATAL;
+    }
     if(peek(parser) == '=') {
       take(parser);
       skip_space(parser);
       char quote = peek(parser);
+      if(attribute->html && quote != '{') {
+        parser_error_back(parser, parser->index - attribute_start + 1,
+          "set:html takes a key or a path, as in set:html={code}, not text: markup that never changes goes in the view itself.");
+        return PARSE_FATAL;
+      }
       if(quote == '{') {
+        size_t mark = parser->index + 1;
         take(parser);
         if(event) {
           skip_space(parser);
@@ -633,7 +682,18 @@ static ParseStatus consume_attributes(Parser* parser, ViewNode* element, bool* s
         } else {
           Binding binding = { 0 };
           if(consume_binding(parser, &binding,
-               "An attribute shows a key of the context, as in value={name}, a path, as in title={user.name}, or a literal, as in hidden={true}.") == PARSE_FATAL) {
+               attribute->html ? "set:html takes a key or a path, as in set:html={code}."
+                               : "An attribute shows a key of the context, as in value={name}, a path, as in title={user.name}, or a literal, as in hidden={true}.") == PARSE_FATAL) {
+            return PARSE_FATAL;
+          }
+          if(attribute->html && binding.literal != NULL) {
+            parser_error_back(parser, parser->index - mark,
+              "set:html takes a key or a path, not a literal: markup that never changes goes in the view itself.");
+            return PARSE_FATAL;
+          }
+          if(attribute->html && binding.negate) {
+            parser_error_back(parser, parser->index - mark,
+              "set:html takes a key or a path. ! makes true or false, which isn't HTML.");
             return PARSE_FATAL;
           }
           if(binding.literal != NULL) {
@@ -758,6 +818,59 @@ static void move_textarea_value(Parser* parser, ViewNode* element) {
   }
 }
 
+// Whether text is only whitespace.
+static bool is_space_only(const char* text) {
+  for(const char* c = text; *c != '\0'; c++) {
+    if(*c != ' ' && *c != '\t' && *c != '\r' && *c != '\n') {
+      return false;
+    }
+  }
+  return true;
+}
+
+// An element with set:html={key}, whose content is the key's: it has to
+// be empty in the view, and have content to set. A space alone inside it
+// is dropped, as it would be replaced.
+static ParseStatus check_html(Parser* parser, ViewNode* element) {
+  const ViewAttribute* html = NULL;
+  for(const ViewAttribute* attribute = element->attributes; attribute != NULL; attribute = attribute->next) {
+    if(attribute->html) {
+      html = attribute;
+    }
+  }
+  if(html == NULL) {
+    return PARSE_OK;
+  }
+  size_t back = parser->index - html->start + 1;
+  const char* tag = element->name;
+  if(is_void(tag)) {
+    parser_error_backf(parser, back,
+      "<%s> has no content, so it can't have set:html. Put it on an element that has, as in <div set:html={html}></div>.", tag);
+    return PARSE_FATAL;
+  }
+  if(strcmp(tag, "textarea") == 0) {
+    parser_error_back(parser, back,
+      "A <textarea>'s content is its value, which is text: bind it with value={text}, not set:html.");
+    return PARSE_FATAL;
+  }
+  if(strcmp(tag, "select") == 0) {
+    parser_error_back(parser, back,
+      "A <select>'s content is its options, chosen by its value: write the options in the view, and bind value={key}, not set:html.");
+    return PARSE_FATAL;
+  }
+  if(element->child != NULL && element->child->next == NULL && element->child->type == VIEW_TEXT &&
+     is_space_only(element->child->text)) {
+    element->child = NULL;
+  }
+  if(element->child != NULL) {
+    parser_error_backf(parser, back,
+      "The key's HTML is all of the <%s>'s content, so it is empty in the view: write <%s set:html={...}></%s>, and put anything else beside it.",
+      tag, tag, tag);
+    return PARSE_FATAL;
+  }
+  return PARSE_OK;
+}
+
 // An element, from after its <.
 static ParseStatus consume_element(Parser* parser, ViewNode** out) {
   const char* tag = take_while(parser, is_name_char);
@@ -778,6 +891,9 @@ static ParseStatus consume_element(Parser* parser, ViewNode** out) {
   }
   if(strcmp(tag, "textarea") == 0) {
     move_textarea_value(parser, element);
+  }
+  if(check_html(parser, element) == PARSE_FATAL) {
+    return PARSE_FATAL;
   }
   *out = element;
   return PARSE_OK;

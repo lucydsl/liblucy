@@ -1,0 +1,7 @@
+machine m {
+  initial state ready {}
+
+  view {
+    <textarea set:html={code}></textarea>
+  }
+}

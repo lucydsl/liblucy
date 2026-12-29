@@ -1,0 +1,13 @@
+[1m[37mtest/snapshots/error_ref_duplicate_part/input.lucy[0m:8:16
+
+ [1m[31m𝒙[0m[31m The view names an element ref:editor already. A ref's name is used once in a machine's view and its parts: give this one another.
+
+[0m[1m[37m    6[0m │   state editing {
+[1m[37m    7[0m │     view(form) {
+[1m[37m    8[0m │       <textarea ref:editor></textarea>
+                       [1m[31m˄[0m
+[1m[37m    9[0m │     }
+[1m[37m    10[0m│   }
+
+
+Compilation failed!
