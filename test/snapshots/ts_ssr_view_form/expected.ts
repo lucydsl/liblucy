@@ -12,23 +12,32 @@ export type FormState = 'editing' | 'saving' | 'failed';
 export type FormEventName = 'input' | 'submit' | 'retry';
 export type FormContextKey = 'note';
 
-export interface CreateFormOptions<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
+export interface CreateFormOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
   context?: Partial<TContext>;
 }
 
 export interface FormMachine<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
   state: FormState;
   context: TContext;
-  render(): string;
+  dom: DocumentFragment;
+  nodes: ChildNode[];
   send(event: TEvent | TEvent['type']): void;
   subscribe(listener: (machine: FormMachine<TContext, TEvent>) => void): () => void;
   start(): FormMachine<TContext, TEvent>;
   stop(): void;
 }
 
-export type FormServerMachine<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> = FormMachine<TContext, TEvent>;
+export interface FormServerMachine<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }> {
+  state: FormState;
+  context: TContext;
+  render(): string;
+  send(event: TEvent | TEvent['type']): void;
+  subscribe(listener: (machine: FormServerMachine<TContext, TEvent>) => void): () => void;
+  start(): FormServerMachine<TContext, TEvent>;
+  stop(): void;
+}
 
-export function createForm<TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }>(options?: CreateFormOptions<TContext, TEvent>): FormMachine<TContext, TEvent>;
+export function createForm<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<FormContextKey, any> = Record<FormContextKey, any>, TEvent extends { type: FormEventName } = { type: FormEventName }>(options?: CreateFormOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? FormServerMachine<TContext, TEvent> : FormMachine<TContext, TEvent>;
 export function createForm({ context = {} }: any = {}): any {
   // The view as HTML, from the machine's state and context now.
   function render(): string {

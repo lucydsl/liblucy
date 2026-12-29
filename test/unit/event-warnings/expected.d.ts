@@ -14,7 +14,7 @@ export interface KidEvents {
 export type KidEventName = keyof KidEvents;
 export type KidEvent = KidEvents[KidEventName];
 
-export interface CreateKidOptions<TContext extends Record<string, any> = Record<string, any>> {
+export interface CreateKidOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>> {
   context?: Partial<TContext>;
 }
 
@@ -27,7 +27,7 @@ export interface KidMachine<TContext extends Record<string, any> = Record<string
   stop(): void;
 }
 
-export function createKid<TContext extends Record<string, any> = Record<string, any>>(options?: CreateKidOptions<TContext>): KidMachine<TContext>;
+export function createKid<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>>(options?: CreateKidOptions<TSide, TContext>): KidMachine<TContext>;
 
 export type ParentState = 'idle';
 export interface ParentEvents {
@@ -38,7 +38,7 @@ export type ParentEventName = keyof ParentEvents;
 export type ParentEvent = ParentEvents[ParentEventName];
 export type ParentContextKey = 'child' | 'last';
 
-export interface CreateParentOptions<TContext extends Record<ParentContextKey, any> = Record<ParentContextKey, any>> {
+export interface CreateParentOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ParentContextKey, any> = Record<ParentContextKey, any>> {
   context?: Partial<TContext>;
 }
 
@@ -51,7 +51,7 @@ export interface ParentMachine<TContext extends Record<ParentContextKey, any> = 
   stop(): void;
 }
 
-export function createParent<TContext extends Record<ParentContextKey, any> = Record<ParentContextKey, any>>(options?: CreateParentOptions<TContext>): ParentMachine<TContext>;
+export function createParent<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ParentContextKey, any> = Record<ParentContextKey, any>>(options?: CreateParentOptions<TSide, TContext>): ParentMachine<TContext>;
 
 export type QuietState = 'only';
 export interface QuietEvents {
@@ -61,7 +61,7 @@ export interface QuietEvents {
 export type QuietEventName = keyof QuietEvents;
 export type QuietEvent = QuietEvents[QuietEventName];
 
-export interface CreateQuietOptions<TContext extends Record<string, any> = Record<string, any>> {
+export interface CreateQuietOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>> {
   context?: Partial<TContext>;
 }
 
@@ -74,13 +74,13 @@ export interface QuietMachine<TContext extends Record<string, any> = Record<stri
   stop(): void;
 }
 
-export function createQuiet<TContext extends Record<string, any> = Record<string, any>>(options?: CreateQuietOptions<TContext>): QuietMachine<TContext>;
+export function createQuiet<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>>(options?: CreateQuietOptions<TSide, TContext>): QuietMachine<TContext>;
 
 export type TellerState = 'idle';
 export type TellerEventName = 'one' | 'two' | 'three';
 export type TellerContextKey = 'kid';
 
-export interface CreateTellerOptions<TContext extends Record<TellerContextKey, any> = Record<TellerContextKey, any>, TEvent extends { type: TellerEventName } = { type: TellerEventName }> {
+export interface CreateTellerOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<TellerContextKey, any> = Record<TellerContextKey, any>, TEvent extends { type: TellerEventName } = { type: TellerEventName }> {
   context?: Partial<TContext>;
 }
 
@@ -93,13 +93,13 @@ export interface TellerMachine<TContext extends Record<TellerContextKey, any> = 
   stop(): void;
 }
 
-export function createTeller<TContext extends Record<TellerContextKey, any> = Record<TellerContextKey, any>, TEvent extends { type: TellerEventName } = { type: TellerEventName }>(options?: CreateTellerOptions<TContext, TEvent>): TellerMachine<TContext, TEvent>;
+export function createTeller<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<TellerContextKey, any> = Record<TellerContextKey, any>, TEvent extends { type: TellerEventName } = { type: TellerEventName }>(options?: CreateTellerOptions<TSide, TContext, TEvent>): TellerMachine<TContext, TEvent>;
 
 export type KeeperState = 'idle';
 export type KeeperEventName = 'add' | 'tell' | 'nag' | 'both' | 'one' | 'poke';
 export type KeeperContextKey = 'many' | 'mixed';
 
-export interface CreateKeeperOptions<TContext extends Record<KeeperContextKey, any> = Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName } = { type: KeeperEventName }> {
+export interface CreateKeeperOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<KeeperContextKey, any> = Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName } = { type: KeeperEventName }> {
   context?: Partial<TContext>;
 }
 
@@ -112,4 +112,4 @@ export interface KeeperMachine<TContext extends Record<KeeperContextKey, any> = 
   stop(): void;
 }
 
-export function createKeeper<TContext extends Record<KeeperContextKey, any> = Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName } = { type: KeeperEventName }>(options?: CreateKeeperOptions<TContext, TEvent>): KeeperMachine<TContext, TEvent>;
+export function createKeeper<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<KeeperContextKey, any> = Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName } = { type: KeeperEventName }>(options?: CreateKeeperOptions<TSide, TContext, TEvent>): KeeperMachine<TContext, TEvent>;

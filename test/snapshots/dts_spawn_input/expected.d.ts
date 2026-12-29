@@ -8,7 +8,7 @@ export interface TodoItemInput {
   id: unknown;
 }
 
-export interface CreateTodoItemOptions<TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
+export interface CreateTodoItemOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }> {
   context: Partial<TContext> & TodoItemInput;
   parent?: { send(event: { type: 'removedTodo'; data?: unknown }): void };
 }
@@ -23,13 +23,13 @@ export interface TodoItemMachine<TContext extends Record<string, any> & TodoItem
   stop(): void;
 }
 
-export function createTodoItem<TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }>(options: CreateTodoItemOptions<TContext, TEvent>): TodoItemMachine<TContext, TEvent>;
+export function createTodoItem<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & TodoItemInput = Record<string, any> & TodoItemInput, TEvent extends { type: TodoItemEventName } = { type: TodoItemEventName }>(options: CreateTodoItemOptions<TSide, TContext, TEvent>): TodoItemMachine<TContext, TEvent>;
 
 export type TodoListState = 'ready';
 export type TodoListEventName = 'add' | 'draft' | 'removedTodo';
 export type TodoListContextKey = 'todo' | 'draft';
 
-export interface CreateTodoListOptions<TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }> {
+export interface CreateTodoListOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }> {
   context?: Partial<TContext>;
   assigns: {
     draftTitle: (context: TContext, event: Extract<TEvent, { type: 'draft' }>) => unknown;
@@ -45,4 +45,4 @@ export interface TodoListMachine<TContext extends Record<TodoListContextKey, any
   stop(): void;
 }
 
-export function createTodoList<TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }>(options: CreateTodoListOptions<TContext, TEvent>): TodoListMachine<TContext, TEvent>;
+export function createTodoList<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<TodoListContextKey, any> = Record<TodoListContextKey, any>, TEvent extends { type: TodoListEventName } = { type: TodoListEventName }>(options: CreateTodoListOptions<TSide, TContext, TEvent>): TodoListMachine<TContext, TEvent>;

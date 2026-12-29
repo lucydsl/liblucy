@@ -4,7 +4,7 @@
 export type PlayerState = 'stopped' | 'playing.running' | 'playing.paused';
 export type PlayerEventName = 'play' | 'resume' | 'stop' | 'pause';
 
-export interface CreatePlayerOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlayerEventName } = { type: PlayerEventName }> {
+export interface CreatePlayerOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlayerEventName } = { type: PlayerEventName }> {
   context?: Partial<TContext>;
   actions: {
     load: (context: TContext, event: TEvent) => void;
@@ -22,7 +22,7 @@ export interface PlayerMachine<TContext extends Record<string, any> = Record<str
   stop(): void;
 }
 
-export function createPlayer<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlayerEventName } = { type: PlayerEventName }>(options: CreatePlayerOptions<TContext, TEvent>): PlayerMachine<TContext, TEvent>;
+export function createPlayer<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlayerEventName } = { type: PlayerEventName }>(options: CreatePlayerOptions<TSide, TContext, TEvent>): PlayerMachine<TContext, TEvent>;
 export function createPlayer({ actions, context = {} }: any = {}): any {
   const listeners = new Set<(machine: any) => void>();
   let busy = false;

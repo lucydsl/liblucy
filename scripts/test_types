@@ -1,0 +1,49 @@
+#!/bin/bash
+#
+# Type-check the declarations with tsc --strict. test/types/side.lucy is
+# compiled for each target, with and without hydration, both as
+# JavaScript with declarations and as TypeScript; each build goes in a
+# directory of its own with the check file for it (hydrate.ts or
+# plain.ts), and one tsc run checks them all. Needs `npm install`, for
+# TypeScript.
+
+LUCYC="${LUCYC:-bin/lucyc}"
+TSC="${TSC:-node_modules/.bin/tsc}"
+
+if [ ! -x "$TSC" ]; then
+  echo "test_types: $TSC not found; run npm install first." >&2
+  exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+includes=""
+for target in dom ssr; do
+  for hydrate in "" "--hydrate"; do
+    check=plain.ts
+    [ -n "$hydrate" ] && check=hydrate.ts
+    for kind in js ts; do
+      dir="$tmp/$target${hydrate:+-hydrate}-$kind"
+      mkdir -p "$dir"
+      if [ "$kind" == ts ]; then
+        $LUCYC --target $target $hydrate --ts --out-file "$dir/side.ts" test/types/side.lucy > /dev/null || exit 1
+      else
+        $LUCYC --target $target $hydrate --out-file "$dir/side.js" test/types/side.lucy > /dev/null || exit 1
+      fi
+      cp "test/types/$check" "$dir/check.ts"
+      includes="$includes\"${dir#$tmp/}/check.ts\","
+    done
+  done
+done
+
+# The test's tsconfig, with the builds to check.
+printf '{\n  "extends": "%s",\n  "files": [%s]\n}\n' "$(realpath test/types/tsconfig.json)" "${includes%,}" > "$tmp/tsconfig.json"
+
+tsc=$(realpath "$TSC")
+if ! out=$(cd "$tmp" && "$tsc" -p tsconfig.json 2>&1); then
+  echo "$out"
+  echo -e "\033[0;31mtest_types: tsc found errors\033[0m"
+  exit 1
+fi
+echo "test_types: 8 builds type-check"

@@ -7,7 +7,7 @@ export type MachineState = 'loading' | 'ready' | 'error';
 export type MachineEventName = 'again';
 export type MachineContextKey = 'user';
 
-export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
+export interface CreateMachineOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
   context?: Partial<TContext>;
 }
 
@@ -20,7 +20,7 @@ export interface Machine<TContext extends Record<MachineContextKey, any> = Recor
   stop(): void;
 }
 
-export default function createMachine<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }>(options?: CreateMachineOptions<TContext, TEvent>): Machine<TContext, TEvent>;
+export default function createMachine<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }>(options?: CreateMachineOptions<TSide, TContext, TEvent>): Machine<TContext, TEvent>;
 export default function createMachine({ context = {} }: any = {}): any {
   const listeners = new Set<(machine: any) => void>();
   let busy = false;

@@ -17,7 +17,7 @@ export interface CellEventData {
   by: object;
 }
 
-export interface CreateCellOptions<TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput> {
+export interface CreateCellOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput> {
   context: { [K in keyof TContext]?: K extends keyof CellEventData ? (CellEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends CellEventData[K] ? never : CellEventData[K]) : TContext[K] } & CellInput;
   parent?: { send(event: { type: 'ran'; data?: unknown }): void };
 }
@@ -31,13 +31,13 @@ export interface CellMachine<TContext extends Record<CellContextKey, any> & Cell
   stop(): void;
 }
 
-export function createCell<TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput>(options: CreateCellOptions<TContext>): CellMachine<TContext>;
+export function createCell<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput>(options: CreateCellOptions<TSide, TContext>): CellMachine<TContext>;
 
 export type NotebookState = 'ready';
 export type NotebookEventName = 'add' | 'runAll' | 'reset' | 'title' | 'rename' | 'named' | 'described' | 'symbol' | 'pokeAll' | 'focus' | 'ran';
 export type NotebookContextKey = 'focused' | 'cells';
 
-export interface CreateNotebookOptions<TContext extends Record<NotebookContextKey, any> = Record<NotebookContextKey, any>, TEvent extends { type: NotebookEventName } = { type: NotebookEventName }> {
+export interface CreateNotebookOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<NotebookContextKey, any> = Record<NotebookContextKey, any>, TEvent extends { type: NotebookEventName } = { type: NotebookEventName }> {
   context?: Partial<TContext>;
   assigns: {
     summarise: (context: TContext, event: Extract<TEvent, { type: 'symbol' }>) => unknown;
@@ -53,4 +53,4 @@ export interface NotebookMachine<TContext extends Record<NotebookContextKey, any
   stop(): void;
 }
 
-export function createNotebook<TContext extends Record<NotebookContextKey, any> = Record<NotebookContextKey, any>, TEvent extends { type: NotebookEventName } = { type: NotebookEventName }>(options: CreateNotebookOptions<TContext, TEvent>): NotebookMachine<TContext, TEvent>;
+export function createNotebook<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<NotebookContextKey, any> = Record<NotebookContextKey, any>, TEvent extends { type: NotebookEventName } = { type: NotebookEventName }>(options: CreateNotebookOptions<TSide, TContext, TEvent>): NotebookMachine<TContext, TEvent>;

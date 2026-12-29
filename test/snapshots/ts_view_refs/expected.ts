@@ -21,7 +21,7 @@ export interface LineRefs {
   row: HTMLLIElement | null;
 }
 
-export interface CreateLineOptions<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }> {
+export interface CreateLineOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }> {
   context: Partial<TContext> & LineInput;
   actions: {
     select: (context: TContext, event: Extract<TEvent, { type: 'pick' }>, refs: LineRefs) => void;
@@ -49,7 +49,7 @@ export interface LineServerMachine<TContext extends Record<string, any> & LineIn
   stop(): void;
 }
 
-export function createLine<TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }>(options: CreateLineOptions<TContext, TEvent>): LineMachine<TContext, TEvent>;
+export function createLine<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & LineInput = Record<string, any> & LineInput, TEvent extends { type: LineEventName } = { type: LineEventName }>(options: CreateLineOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? LineServerMachine<TContext, TEvent> : LineMachine<TContext, TEvent>;
 export function createLine({ actions, context = {} }: any = {}): any {
   lineView ??= template('<li><!></li>');
   const dom = lineView.cloneNode(true);
@@ -132,7 +132,7 @@ export interface ConsoleRefs {
   status: HTMLParagraphElement | null;
 }
 
-export interface CreateConsoleOptions<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
+export interface CreateConsoleOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
   context?: Partial<TContext>;
   actions: {
     selectLine: (context: any, event: any, refs: any) => void;
@@ -172,7 +172,7 @@ export interface ConsoleServerMachine<TContext extends Record<ConsoleContextKey,
   stop(): void;
 }
 
-export function createConsole<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }>(options: CreateConsoleOptions<TContext, TEvent>): ConsoleMachine<TContext, TEvent>;
+export function createConsole<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }>(options: CreateConsoleOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? ConsoleServerMachine<TContext, TEvent> : ConsoleMachine<TContext, TEvent>;
 export function createConsole({ actions, assigns, context = {}, delays, guards, services }: any = {}): any {
   consoleView ??= template('<textarea></textarea><ul><!></ul><svg><g></g></svg><button>reset</button><!>');
   const dom = consoleView.cloneNode(true);

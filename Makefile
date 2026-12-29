@@ -125,5 +125,11 @@ test-sanitize: bin/lucyc-sanitize bin/compile-all-sanitize bin/compile-all-sanit
 	done
 .PHONY: test-sanitize
 
-test: test-native test-wasm
+# The declarations, type-checked with tsc --strict (scripts/test_types).
+# Needs `npm install`, for TypeScript.
+test-types: bin/lucyc
+	@scripts/test_types
+.PHONY: test-types
+
+test: test-native test-wasm test-types
 .PHONY: test

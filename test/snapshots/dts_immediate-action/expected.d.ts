@@ -1,6 +1,6 @@
 export type MachineState = 'first' | 'second';
 
-export interface CreateMachineOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }> {
+export interface CreateMachineOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }> {
   context?: Partial<TContext>;
   actions: {
     log: (context: TContext, event: TEvent) => void;
@@ -16,4 +16,4 @@ export interface Machine<TContext extends Record<string, any> = Record<string, a
   stop(): void;
 }
 
-export default function createMachine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }>(options: CreateMachineOptions<TContext, TEvent>): Machine<TContext, TEvent>;
+export default function createMachine<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: string } = { type: string }>(options: CreateMachineOptions<TSide, TContext, TEvent>): Machine<TContext, TEvent>;

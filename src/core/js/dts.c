@@ -16,6 +16,12 @@
  * types of its own: an interface of them by name, LightEvents, and their
  * union, LightEvent. One that declares none takes the type of its events
  * from the caller, as the TEvent parameter.
+ *
+ * A module is compiled once for each side, the browser and the server,
+ * and both import it through the same declarations, so they are the same
+ * for every target. The calling code says which side it's on with the
+ * factory's first type parameter, TSide, 'dom' (the default) or 'ssr',
+ * and the options and the machine follow it (home#27).
  */
 
 typedef struct Inventory {
@@ -27,6 +33,9 @@ typedef struct Inventory {
   const char* prefix;
   // Whether anything is typed with every event, the machine's own included.
   bool uses_any_event;
+  // Whether the machine, made in the browser, adopts the nodes the server
+  // rendered: machine->adopts, but in the declarations of every target.
+  bool adopts;
 } Inventory;
 
 // Whether the machine declares its events.
@@ -239,8 +248,8 @@ static const char* input_type(const JSInput* input) {
   return "unknown";
 }
 
-// The machine a factory returns, called name: as the target makes it, or
-// with server, as the ssr target does.
+// The machine a factory returns, called name: as the dom target makes it,
+// or with server, as the ssr target does.
 static void print_machine_interface(Inventory* inventory, JSBuilder* jsb, const char* name, const char* parameters,
   const char* arguments, bool server) {
   JSMachine* machine = inventory->machine;
@@ -257,7 +266,7 @@ static void print_machine_interface(Inventory* inventory, JSBuilder* jsb, const 
   } else if(machine->view != NULL) {
     // Its view, to attach, and the view's top-level nodes. One that
     // adopts the server's nodes has only those.
-    if(!machine->adopts) {
+    if(!inventory->adopts) {
       js_builder_line(jsb, "dom: DocumentFragment;");
     }
     js_builder_line(jsb, "nodes: ChildNode[];");
@@ -291,6 +300,10 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   inventory.uses_any_event = bag_uses_any_event(&interface->actions) || bag_uses_any_event(&interface->assigns) ||
                              bag_uses_any_event(&interface->guards) || bag_uses_any_event(&interface->delays) ||
                              bag_has_own(&interface->services);
+  // As view.c sets machine->adopts, for a dom target with hydration,
+  // whatever the target: a module's declarations are the same for every
+  // target, as its code for one side is typed with them on the other.
+  inventory.adopts = printer->hydrate && machine->view != NULL && !machine->spawned;
 
   const char* machine_type = machine->name != NULL ? printer_concat(printer, prefix, "Machine") : "Machine";
   const char* options_type = printer_concat(printer, printer_concat(printer, "Create", prefix), "Options");
@@ -322,6 +335,11 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   const char* parameters = arena_strdup(arena, str_builder_peek(declared));
   str_builder_destroy(declared);
   const char* arguments = typed ? "<TContext>" : "<TContext, TEvent>";
+  // The factory and its options also take the side the calling code is
+  // on, first: createCell<'ssr'>() in code that renders on a server
+  // (home#27). The machines themselves don't, as each side has its own.
+  const char* side_parameters = printer_concat(printer, "<TSide extends 'dom' | 'ssr' = 'dom', ", parameters + 1);
+  const char* side_arguments = printer_concat(printer, "<TSide, ", arguments + 1);
 
   if(machine->states != NULL) {
     js_builder_add_format(jsb, "export type %sState = ", prefix);
@@ -378,9 +396,15 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
   js_builder_blank(jsb);
 
   // The context the machine starts with: any of its keys, as it assigns
-  // the rest itself, and its inputs, which it has to be given.
+  // the rest itself, and its inputs, which it has to be given. One that
+  // adopts the server's nodes is also given where they are, on the dom
+  // side, so its options are a type rather than an interface.
   const char* inputs = has_inputs ? printer_concat(printer, printer_concat(printer, " & ", prefix), "Input") : "";
-  js_builder_open(jsb, "export interface %s%s {", options_type, parameters);
+  if(inventory.adopts) {
+    js_builder_open(jsb, "export type %s%s = {", options_type, side_parameters);
+  } else {
+    js_builder_open(jsb, "export interface %s%s {", options_type, side_parameters);
+  }
   if(interface->event_data != NULL) {
     // The context's own type, except that a key set from an event's data
     // has to be able to hold it. Where it can't, the key's type here is
@@ -409,10 +433,6 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
     // It only hands its parent on, to a machine it spawns.
     js_builder_line(jsb, "parent?: unknown;");
   }
-  if(machine->adopts) {
-    // The element whose children are the view the server rendered.
-    js_builder_line(jsb, "hydrate: ParentNode;");
-  }
   if(interface->services.head != NULL || interface->actors.head != NULL) {
     js_builder_open(jsb, "services: {");
     for(JSSymbol* symbol = interface->services.head; symbol != NULL; symbol = symbol->next) {
@@ -438,27 +458,39 @@ void printer_print_machine_types(Printer* printer, JSBuilder* jsb, JSMachine* ma
     }
     js_builder_close(jsb, "};");
   }
-  js_builder_close(jsb, "}");
+  if(inventory.adopts) {
+    // The element whose children are the view the server rendered.
+    js_builder_close(jsb, "} & (TSide extends 'ssr' ? unknown : { hydrate: ParentNode });");
+  } else {
+    js_builder_close(jsb, "}");
+  }
   js_builder_blank(jsb);
 
-  print_machine_interface(&inventory, jsb, machine_type, parameters, arguments, printer->ssr);
+  // The machine as each side makes it: the browser's with its nodes, and
+  // a machine with a view also as the server's, with render().
+  print_machine_interface(&inventory, jsb, machine_type, parameters, arguments, false);
+  const char* returns = printer_concat(printer, machine_type, arguments);
   if(machine->view != NULL) {
-    // The machine as the ssr target makes it, with render(), named in the
-    // declarations of every target: a module built for the browser and
-    // the server has the browser's declarations (home#27).
     const char* server_type = machine->name != NULL ? printer_concat(printer, prefix, "ServerMachine") : "ServerMachine";
-    if(printer->ssr) {
-      js_builder_line(jsb, "export type %s%s = %s%s;", server_type, parameters, machine_type, arguments);
-      js_builder_blank(jsb);
-    } else {
-      print_machine_interface(&inventory, jsb, server_type, parameters, arguments, true);
-    }
+    print_machine_interface(&inventory, jsb, server_type, parameters, arguments, true);
+    returns = printer_concat(printer,
+      printer_concat(printer, printer_concat(printer, "TSide extends 'ssr' ? ", server_type), arguments),
+      printer_concat(printer, " : ", returns));
   }
 
-  bool needs_options = printer_interface_needs_options(interface) || needs_inputs || machine->adopts;
-  js_builder_add_format(jsb, "export %s %s%s(options%s: %s%s): %s%s;\n",
-    machine->name != NULL ? "function" : "default function", machine->factory, parameters,
-    needs_options ? "" : "?", options_type, arguments, machine_type, arguments);
+  // The options, which can be left out when nothing in them is needed. A
+  // machine that adopts needs them only on the dom side, for hydrate, so
+  // its parameter follows the side.
+  bool needs_options = printer_interface_needs_options(interface) || needs_inputs;
+  const char* options = printer_concat(printer, options_type, side_arguments);
+  js_builder_add_format(jsb, "export %s %s%s(",
+    machine->name != NULL ? "function" : "default function", machine->factory, side_parameters);
+  if(inventory.adopts && !needs_options) {
+    js_builder_add_format(jsb, "...options: TSide extends 'ssr' ? [options?: %s] : [options: %s]", options, options);
+  } else {
+    js_builder_add_format(jsb, "options%s: %s", needs_options ? "" : "?", options);
+  }
+  js_builder_add_format(jsb, "): %s;\n", returns);
 }
 
 bool printer_print_type_imports(Printer* printer, JSBuilder* jsb) {

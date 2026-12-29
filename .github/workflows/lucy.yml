@@ -30,6 +30,10 @@ jobs:
     - name: Install colordiff
       run: sudo apt-get install colordiff
 
+    # TypeScript, for the declarations' type test.
+    - name: npm ci
+      run: npm ci
+
     - name: make test
       run: |
         make WERROR=1 all

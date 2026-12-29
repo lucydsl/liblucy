@@ -18,7 +18,7 @@ export interface SessionEventData {
   size: number;
 }
 
-export interface CreateSessionOptions<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
+export interface CreateSessionOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>> {
   context?: { [K in keyof TContext]?: K extends keyof SessionEventData ? (SessionEventData[K] extends TContext[K] ? TContext[K] : TContext[K] extends SessionEventData[K] ? never : SessionEventData[K]) : TContext[K] };
   actions: {
     track: (context: TContext, event: SessionAnyEvent) => void;
@@ -48,12 +48,12 @@ export interface SessionMachine<TContext extends Record<SessionContextKey, any> 
   stop(): void;
 }
 
-export function createSession<TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>>(options: CreateSessionOptions<TContext>): SessionMachine<TContext>;
+export function createSession<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<SessionContextKey, any> = Record<SessionContextKey, any>>(options: CreateSessionOptions<TSide, TContext>): SessionMachine<TContext>;
 
 export type PlainState = 'off' | 'on';
 export type PlainEventName = 'toggle';
 
-export interface CreatePlainOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlainEventName } = { type: PlainEventName }> {
+export interface CreatePlainOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlainEventName } = { type: PlainEventName }> {
   context?: Partial<TContext>;
   guards: {
     ready: (context: TContext, event: Extract<TEvent, { type: 'toggle' }>) => boolean;
@@ -69,4 +69,4 @@ export interface PlainMachine<TContext extends Record<string, any> = Record<stri
   stop(): void;
 }
 
-export function createPlain<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlainEventName } = { type: PlainEventName }>(options: CreatePlainOptions<TContext, TEvent>): PlainMachine<TContext, TEvent>;
+export function createPlain<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: PlainEventName } = { type: PlainEventName }>(options: CreatePlainOptions<TSide, TContext, TEvent>): PlainMachine<TContext, TEvent>;

@@ -1,7 +1,7 @@
 export type MachineState = 'first' | 'second';
 export type MachineContextKey = 'prop';
 
-export interface CreateMachineOptions<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: string } = { type: string }> {
+export interface CreateMachineOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: string } = { type: string }> {
   context?: Partial<TContext>;
   assigns: {
     val: (context: TContext, event: TEvent) => TContext['prop'];
@@ -17,4 +17,4 @@ export interface Machine<TContext extends Record<MachineContextKey, any> = Recor
   stop(): void;
 }
 
-export default function createMachine<TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: string } = { type: string }>(options: CreateMachineOptions<TContext, TEvent>): Machine<TContext, TEvent>;
+export default function createMachine<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<MachineContextKey, any> = Record<MachineContextKey, any>, TEvent extends { type: string } = { type: string }>(options: CreateMachineOptions<TSide, TContext, TEvent>): Machine<TContext, TEvent>;

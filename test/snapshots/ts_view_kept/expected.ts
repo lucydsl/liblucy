@@ -16,7 +16,7 @@ export interface RunnerInput {
   label: unknown;
 }
 
-export interface CreateRunnerOptions<TContext extends Record<string, any> & RunnerInput = Record<string, any> & RunnerInput, TEvent extends { type: RunnerEventName } = { type: RunnerEventName }> {
+export interface CreateRunnerOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & RunnerInput = Record<string, any> & RunnerInput, TEvent extends { type: RunnerEventName } = { type: RunnerEventName }> {
   context: Partial<TContext> & RunnerInput;
 }
 
@@ -41,7 +41,7 @@ export interface RunnerServerMachine<TContext extends Record<string, any> & Runn
   stop(): void;
 }
 
-export function createRunner<TContext extends Record<string, any> & RunnerInput = Record<string, any> & RunnerInput, TEvent extends { type: RunnerEventName } = { type: RunnerEventName }>(options: CreateRunnerOptions<TContext, TEvent>): RunnerMachine<TContext, TEvent>;
+export function createRunner<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> & RunnerInput = Record<string, any> & RunnerInput, TEvent extends { type: RunnerEventName } = { type: RunnerEventName }>(options: CreateRunnerOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? RunnerServerMachine<TContext, TEvent> : RunnerMachine<TContext, TEvent>;
 export function createRunner({ context = {} }: any = {}): any {
   runnerView ??= template('<p class="runner"><!> <button>Finish</button></p>');
   const dom = runnerView.cloneNode(true);
@@ -102,7 +102,7 @@ export type ConsoleState = 'idle' | 'running';
 export type ConsoleEventName = 'run' | 'exit' | 'forget';
 export type ConsoleContextKey = 'link';
 
-export interface CreateConsoleOptions<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
+export interface CreateConsoleOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }> {
   context?: Partial<TContext>;
 }
 
@@ -127,7 +127,7 @@ export interface ConsoleServerMachine<TContext extends Record<ConsoleContextKey,
   stop(): void;
 }
 
-export function createConsole<TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }>(options?: CreateConsoleOptions<TContext, TEvent>): ConsoleMachine<TContext, TEvent>;
+export function createConsole<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<ConsoleContextKey, any> = Record<ConsoleContextKey, any>, TEvent extends { type: ConsoleEventName } = { type: ConsoleEventName }>(options?: CreateConsoleOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? ConsoleServerMachine<TContext, TEvent> : ConsoleMachine<TContext, TEvent>;
 export function createConsole({ context = {} }: any = {}): any {
   consoleView ??= template('<section><h2>Console</h2><!><footer>end</footer></section>');
   const dom = consoleView.cloneNode(true);

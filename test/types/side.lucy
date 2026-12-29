@@ -1,0 +1,57 @@
+// The machines scripts/test_types compiles for each target, with and
+// without hydration, as JavaScript with declarations and as TypeScript.
+// The .ts files beside this are then checked against each with
+// tsc --strict.
+
+// A machine with a view that a parent spawns: never hydrated by itself.
+machine item {
+  input label(string)
+
+  initial state shown {
+    remove => removed
+  }
+
+  final state removed {}
+
+  view {
+    <li>{label} <button on:click={remove}>Remove</button></li>
+  }
+}
+
+// A machine with a view, symbols and an input: in a hydrate build the
+// browser's adopts the server's nodes.
+machine cell {
+  input title(string)
+
+  initial state idle {
+    run => assign(output, :compute) => append(items, spawn(item) { label = event.data })
+  }
+
+  view {
+    <article>
+      <h2>{title}</h2>
+      <output>{output}</output>
+      <button on:click={run}>Run</button>
+      <ul>{items}</ul>
+    </article>
+  }
+}
+
+// A machine with a view that needs no options, except hydrate in the
+// browser in a hydrate build.
+machine clock {
+  initial state ticking {
+    tick => assign(time, event.data)
+  }
+
+  view {
+    <time>{time}</time>
+  }
+}
+
+// A machine with no view: the same on both sides.
+machine counter {
+  initial state counting {
+    tick => assign(count, :next)
+  }
+}

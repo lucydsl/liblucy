@@ -32,7 +32,7 @@ export interface CellInput {
   source: unknown;
 }
 
-export interface CreateCellOptions<TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput, TEvent extends { type: CellEventName } = { type: CellEventName }> {
+export interface CreateCellOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput, TEvent extends { type: CellEventName } = { type: CellEventName }> {
   context: Partial<TContext> & CellInput;
 }
 
@@ -57,7 +57,7 @@ export interface CellServerMachine<TContext extends Record<CellContextKey, any> 
   stop(): void;
 }
 
-export function createCell<TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput, TEvent extends { type: CellEventName } = { type: CellEventName }>(options: CreateCellOptions<TContext, TEvent>): CellMachine<TContext, TEvent>;
+export function createCell<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<CellContextKey, any> & CellInput = Record<CellContextKey, any> & CellInput, TEvent extends { type: CellEventName } = { type: CellEventName }>(options: CreateCellOptions<TSide, TContext, TEvent>): TSide extends 'ssr' ? CellServerMachine<TContext, TEvent> : CellMachine<TContext, TEvent>;
 export function createCell({ context = {} }: any = {}): any {
   cellView ??= template('<pre class="code"></pre><p class="note"></p><svg><use xlink:href="#icon"></use></svg><!>');
   const dom = cellView.cloneNode(true);

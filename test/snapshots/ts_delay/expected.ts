@@ -6,7 +6,7 @@ import { calcLightDelay } from './util';
 export type MachineState = 'green' | 'yellow' | 'red';
 export type MachineEventName = 'go';
 
-export interface CreateMachineOptions<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
+export interface CreateMachineOptions<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }> {
   context?: Partial<TContext>;
 }
 
@@ -19,7 +19,7 @@ export interface Machine<TContext extends Record<string, any> = Record<string, a
   stop(): void;
 }
 
-export default function createMachine<TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }>(options?: CreateMachineOptions<TContext, TEvent>): Machine<TContext, TEvent>;
+export default function createMachine<TSide extends 'dom' | 'ssr' = 'dom', TContext extends Record<string, any> = Record<string, any>, TEvent extends { type: MachineEventName } = { type: MachineEventName }>(options?: CreateMachineOptions<TSide, TContext, TEvent>): Machine<TContext, TEvent>;
 export default function createMachine({ context = {} }: any = {}): any {
   const listeners = new Set<(machine: any) => void>();
   let busy = false;
