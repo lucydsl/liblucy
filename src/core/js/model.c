@@ -773,6 +773,7 @@ void printer_build_model(Printer* printer) {
     }
     MachineNode* machine_node = (MachineNode*)node;
     JSMachine* machine = ARENA_NEW(printer->arena, JSMachine);
+    str_set_init(&machine->lists, printer->arena);
     machine->node = machine_node;
     if(machine_node->has_name) {
       machine->name = printer_span(printer, machine_node->name);

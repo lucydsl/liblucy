@@ -4,7 +4,7 @@ test/unit/event-warnings/input.lucy:18:16: send(child, nope) in state [idle] sen
 test/unit/event-warnings/input.lucy:18:16: assign(last) in state [idle] stores the data of event [stop], which is declared without any.
 test/unit/event-warnings/input.lucy:36:16: send(kid, ping, ...) in state [idle] gives data to an event that machine [quiet] declares without any.
 test/unit/event-warnings/input.lucy:44:8: [mixed] holds one machine where assign spawns into it, and a list where append does. Use one or the other.
-test/unit/event-warnings/input.lucy:45:16: send(many, ping) in state [idle] sends to [many], which holds a list of machines. A send goes to one machine.
+test/unit/event-warnings/input.lucy:45:16: send(many, nope) in state [idle] sends an event that machine [quiet] does not declare.
 export type KidState = 'only';
 export interface KidEvents {
   ping: { type: 'ping'; data: number };
@@ -96,7 +96,7 @@ export interface TellerMachine<TContext extends Record<TellerContextKey, any> = 
 export function createTeller<TContext extends Record<TellerContextKey, any> = Record<TellerContextKey, any>, TEvent extends { type: TellerEventName } = { type: TellerEventName }>(options?: CreateTellerOptions<TContext, TEvent>): TellerMachine<TContext, TEvent>;
 
 export type KeeperState = 'idle';
-export type KeeperEventName = 'add' | 'tell' | 'both' | 'one' | 'poke';
+export type KeeperEventName = 'add' | 'tell' | 'nag' | 'both' | 'one' | 'poke';
 export type KeeperContextKey = 'many' | 'mixed';
 
 export interface CreateKeeperOptions<TContext extends Record<KeeperContextKey, any> = Record<KeeperContextKey, any>, TEvent extends { type: KeeperEventName } = { type: KeeperEventName }> {

@@ -266,6 +266,9 @@ struct JSMachine {
   JSInterface* interface;
   // Its view, or NULL without one.
   JSView* view;
+  // The keys that hold a list of machines (append fills them, and no
+  // assign spawns into them), so a send to one goes to each machine in it.
+  StrSet lists;
   // A machine of the module spawns it.
   bool spawned;
   // Hydrating on the DOM: it takes the nodes the server rendered, from

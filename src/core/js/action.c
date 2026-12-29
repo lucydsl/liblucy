@@ -630,8 +630,47 @@ static TransitionAction* print_assigns(Printer* printer, TransitionAction* actio
   return action;
 }
 
+// send(key, event) to a key that holds a list: the event goes to each
+// machine in it, in order. A list is replaced, never changed, so the loop
+// goes over the list as it was when the send ran: a machine removed or
+// appended meanwhile (by a parent that handles a reply at once, say) is
+// neither skipped nor sent to twice. Data that calls a function is
+// worked out once, so every machine gets the same.
+static void print_send_list(Printer* printer, SendExpression* send) {
+  JSBuilder* jsb = printer->jsb;
+  const char* actor = printer->actor;
+  bool once = send->data != NULL && printer_value_calls_out(send->data);
+  if(once) {
+    js_builder_open(jsb, "{");
+    js_builder_add_indent(jsb);
+    js_builder_add_str(jsb, "const data = ");
+    add_value(printer, send->data);
+    js_builder_add_str(jsb, ";\n");
+  }
+  js_builder_open(jsb, "for(const %s of machine.context.%s ?? []) {", actor, send->actor);
+  js_builder_add_indent(jsb);
+  js_builder_add_format(jsb, "%s.send({ type: '%s', data", actor, send->event);
+  if(!once) {
+    js_builder_add_str(jsb, ": ");
+    if(send->data != NULL) {
+      add_value(printer, send->data);
+    } else {
+      js_builder_add_str(jsb, "event.data");
+    }
+  }
+  js_builder_add_str(jsb, " });\n");
+  js_builder_close(jsb, "}");
+  if(once) {
+    js_builder_close(jsb, "}");
+  }
+}
+
 static void print_send(Printer* printer, SendExpression* send) {
   JSBuilder* jsb = printer->jsb;
+  if(send->actor != NULL && str_set_contains(&printer->machine->lists, send->actor)) {
+    print_send_list(printer, send);
+    return;
+  }
   js_builder_add_indent(jsb);
   if(send->actor != NULL && strcmp(send->actor, "parent") == 0) {
     // A machine nothing created has no parent to tell.
